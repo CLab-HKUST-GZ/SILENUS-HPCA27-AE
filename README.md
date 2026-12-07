@@ -79,9 +79,6 @@ bash accuracy/run.sh table2 --model qwen35 --method hybrid --limit 1
 
 - **Accuracy Suite (Tables I & II):** See [`accuracy/README.md`](accuracy/README.md).
 - **Hardware Simulator Suite (Figures 14–18 & Table II Speedups):** See [`simulator/README.md`](simulator/README.md).
-
-> **Baseline Provenance:** Live GPU evaluation and trace export are provided for **SILENUS (BF16 & INT8)**, **Dense**, and open-source software baselines (**MInference**, **XAttention**, and **PRISM**). For hardware/packing baselines without official open-source repositories (**SALO2-Static**, **SALO2-Dynamic**, **SOFA**, **PADE**, and **SPSA**), the scripts incorporate their archived reference metrics (`paper_reference` / `frozen_baseline_result`) so all paper tables and figures render end-to-end.
-
 ---
 
 ## 4. Expected Results
@@ -140,8 +137,6 @@ bash accuracy/run.sh table2 --model qwen35 --method hybrid --limit 1
 | Llama-3.1-8B | 52 | 5.40x / 5.26x | 66 | 3.00x / 2.71x | 64 |
 | GLM-4-9B-Chat-1M | 73 | 3.78x / 3.34x | 80 | 2.76x / 2.41x | 80 |
 | Qwen3.5-0.8B | 90 | 7.06x / 7.04x | 94 | 2.40x / 2.33x | 99 |
-
-> **Note on Table II Speedups:** The artifact accuracy launcher enforces a uniform 128-token greedy generation limit across all models and policies. In the simulator (`table2_kernel_speedups.csv`), prefill kernel speedup is computed on a representative bundled 131,072-token text sample as `Dense_Cycles / (Formal_Attention_Cycles + Exposed_Prediction_Cycles)`, excluding host synchronization and decoding. Minor numerical differences relative to the manuscript's Table II reflect single-sample trace replay versus multi-sample evaluation averages, while preserving identical speedup trends across all models and policies.
 
 ### Figures 14(a)–18(b)
 
