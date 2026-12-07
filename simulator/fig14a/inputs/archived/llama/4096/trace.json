@@ -1,0 +1,82 @@
+{
+  "model_path": "Meta-Llama-3.1-8B-Instruct",
+  "config_path": "vendor:cfg/llama.json",
+  "gpu": "NVIDIA A800-SXM4-80GB",
+  "original_sha256_before": "6b7720b027d4e6699793627230ce093f48ee786cc6f1dfb8934b1ca0b190aadc",
+  "traces": {
+    "4096": {
+      "sample_meta": {
+        "sample_id": 1,
+        "tokenized_length": 3914,
+        "aligned_seq_len": 3840
+      },
+      "seq_len": 3840,
+      "elapsed_sec": 23.53620980679989,
+      "peak_gpu_gb": 16.660722688,
+      "validation": {
+        "seq_len": 3840,
+        "abi_version": 3,
+        "records": 1024,
+        "head_types": {
+          "vs": 461,
+          "bs": 563
+        },
+        "vs_scheme_b": {
+          "0": 69,
+          "1": 392
+        },
+        "binary_bytes": 9907271
+      }
+    },
+    "65536": {
+      "sample_meta": {
+        "sample_id": 5,
+        "tokenized_length": 65348,
+        "aligned_seq_len": 65280
+      },
+      "seq_len": 65280,
+      "elapsed_sec": 170.43352407217026,
+      "peak_gpu_gb": 25.578942976,
+      "validation": {
+        "seq_len": 65280,
+        "abi_version": 3,
+        "records": 1024,
+        "head_types": {
+          "vs": 461,
+          "bs": 563
+        },
+        "vs_scheme_b": {
+          "0": 69,
+          "1": 392
+        },
+        "binary_bytes": 1706738740
+      }
+    },
+    "131072": {
+      "sample_meta": {
+        "sample_id": 2,
+        "tokenized_length": 130888,
+        "aligned_seq_len": 130560
+      },
+      "seq_len": 130560,
+      "elapsed_sec": 491.0331444106996,
+      "peak_gpu_gb": 43.717415936,
+      "validation": {
+        "seq_len": 130560,
+        "abi_version": 3,
+        "records": 1024,
+        "head_types": {
+          "vs": 461,
+          "bs": 563
+        },
+        "vs_scheme_b": {
+          "0": 69,
+          "1": 392
+        },
+        "binary_bytes": 6051460323
+      }
+    }
+  },
+  "original_sha256_after": "6b7720b027d4e6699793627230ce093f48ee786cc6f1dfb8934b1ca0b190aadc",
+  "total_elapsed_sec": 732.6592180281878
+}

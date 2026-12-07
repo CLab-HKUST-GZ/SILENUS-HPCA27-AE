@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!setup.sh
+!simulator/
+!simulator/setup.sh
+!simulator/requirements/
+!simulator/requirements/**
+!simulator/native/
+!simulator/native/**
+
+!.native-wheels/
+!.native-wheels/*.whl
+!.native-wheels/wheel.sha256

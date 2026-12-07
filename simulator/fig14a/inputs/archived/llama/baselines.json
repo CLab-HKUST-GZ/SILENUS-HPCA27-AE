@@ -1,0 +1,45 @@
+{
+  "model": "Llama-3.1-8B-Instruct",
+  "buckets": {
+    "4096": {
+      "seq_len": 3840,
+      "sample_meta": {
+        "xattention_threshold": 0.9,
+        "aligned_seq_len": 3840
+      },
+      "xattention_measurement": {
+        "threshold": 0.9,
+        "sample_id": 1,
+        "seq_len": 3840,
+        "token_sha256": "547b1b23bc114d2b629ddc8e5715e931fe01850a4430b43777b2dd109a5f4264"
+      },
+      "densities_pct": {
+        "SILENUS_attn_only": 32.8224,
+        "MInference_attn_only": 99.7741,
+        "XAttention_attn_only": 65.30786253579797,
+        "PRISM_attn_only": 78.4124
+      }
+    },
+    "131072": {
+      "seq_len": 130560,
+      "sample_meta": {
+        "sample_id": 2,
+        "xattention_threshold": 0.9,
+        "tokenized_length": 130888,
+        "aligned_seq_len": 130560
+      },
+      "xattention_measurement": {
+        "threshold": 0.9,
+        "sample_id": 2,
+        "seq_len": 130560,
+        "token_sha256": "dcf9177fcc1661c03d1447b93547e3dab64feb099ad4564a628a5688be8aaec3"
+      },
+      "densities_pct": {
+        "SILENUS_attn_only": 17.0993,
+        "MInference_attn_only": 21.4314,
+        "XAttention_attn_only": 19.711028133344925,
+        "PRISM_attn_only": 30.1308
+      }
+    }
+  }
+}

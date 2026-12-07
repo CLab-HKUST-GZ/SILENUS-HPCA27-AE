@@ -1,0 +1,15 @@
+{
+  "MInference": {
+    "path": "vendor:outputs/minf-short.json",
+    "sha256": "5bd50840b730232834128557c87fa68c77cedc31d0d475edc9e6cdb764e9754d"
+  },
+  "XAttention": {
+    "threshold": 0.9,
+    "stride": 16,
+    "block_size": 128,
+    "chunk_size": 2048
+  },
+  "PRISM": {
+    "block_size": 128
+  }
+}

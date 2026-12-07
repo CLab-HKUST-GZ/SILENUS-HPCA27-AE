@@ -1,0 +1,22 @@
+{
+  "model": "llama",
+  "model_path": "Meta-Llama-3___1-8B-Instruct",
+  "config_path": "vendor:cfg/llama.json",
+  "config_sha256": "2904c4a945b3cb86b14ecca12b66d187e13c86429990046ac74295d5f1d0f675",
+  "num_layers": 32,
+  "num_heads": 32,
+  "block_heads": 563,
+  "seq_len": 131072,
+  "token_sha256": "58818db655b1fcc0aad11a401543f133c22404b6eac207ccbf764be142d79247",
+  "sample": {
+    "sample_id": 1,
+    "token_begin": 0,
+    "token_end": 131072,
+    "text_sha256": "ee44901b96edbfb5731f45e73d8a0e20f5703662f37e7cb056010ade63c14f90"
+  },
+  "protected_sha256": {
+    "vendor:sparse_llama.py": "6b7720b027d4e6699793627230ce093f48ee786cc6f1dfb8934b1ca0b190aadc",
+    "vendor:sparse_glm.py": "4f1a02b61b5970901c3cd4bbe78b79d31568f2b3f36e58de82707b40a52290cd",
+    "vendor:cfg/glm.json": "4ef103b13cd2361cf32b07122881ef658073ca659bdb8b725bbd8992df51d8e3"
+  }
+}

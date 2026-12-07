@@ -1,0 +1,221 @@
+{
+  "source": "Final archived artifact replay at d87aad93c449909259a2617b80d109fdb067cc89",
+  "rows": [
+    {
+      "group": "Llama 4K",
+      "method": "SALO2-Static",
+      "precision": "BF16",
+      "compute_pct": 17.5214787816,
+      "hbm_gb": 12.902855059,
+      "normalized_compute": 0.1727269450550375,
+      "normalized_hbm": 0.304461635937
+    },
+    {
+      "group": "Llama 4K",
+      "method": "SALO2-Dynamic",
+      "precision": "BF16",
+      "compute_pct": 14.0966852624,
+      "hbm_gb": 14.64014084,
+      "normalized_compute": 0.13896529003782962,
+      "normalized_hbm": 0.34545542131
+    },
+    {
+      "group": "Llama 4K",
+      "method": "SOFA",
+      "precision": "BF16",
+      "compute_pct": 57.7451184587,
+      "hbm_gb": 42.379247616,
+      "normalized_compute": 0.5692520607157168,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "Llama 4K",
+      "method": "PADE-INT8",
+      "precision": "INT8",
+      "compute_pct": 86.3520488194,
+      "hbm_gb": 29.09004736,
+      "normalized_compute": 1.0,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "Llama 128K",
+      "method": "SALO2-Static",
+      "precision": "BF16",
+      "compute_pct": 12.0641106681,
+      "hbm_gb": 3236.3649851,
+      "normalized_compute": 0.5616329242731452,
+      "normalized_hbm": 0.205700669559
+    },
+    {
+      "group": "Llama 128K",
+      "method": "SALO2-Dynamic",
+      "precision": "BF16",
+      "compute_pct": 13.9687126956,
+      "hbm_gb": 5937.40275992,
+      "normalized_compute": 0.6502998169857478,
+      "normalized_hbm": 0.377376386403
+    },
+    {
+      "group": "Llama 128K",
+      "method": "SOFA",
+      "precision": "BF16",
+      "compute_pct": 37.9999310667,
+      "hbm_gb": 15733.3711749,
+      "normalized_compute": 1.7690497869520831,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "Llama 128K",
+      "method": "PADE-INT8",
+      "precision": "INT8",
+      "compute_pct": 70.897760817,
+      "hbm_gb": 18385.4630545,
+      "normalized_compute": 1.0,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "GLM 4K",
+      "method": "SALO2-Static",
+      "precision": "BF16",
+      "compute_pct": 17.5214787816,
+      "hbm_gb": 14.1082624,
+      "normalized_compute": 0.17335977950104958,
+      "normalized_hbm": 0.298330099778
+    },
+    {
+      "group": "GLM 4K",
+      "method": "SALO2-Dynamic",
+      "precision": "BF16",
+      "compute_pct": 14.0915895578,
+      "hbm_gb": 17.6462108,
+      "normalized_compute": 0.13942401146670924,
+      "normalized_hbm": 0.37314274993
+    },
+    {
+      "group": "GLM 4K",
+      "method": "SOFA",
+      "precision": "BF16",
+      "compute_pct": 49.9958344181,
+      "hbm_gb": 47.2907776,
+      "normalized_compute": 0.49466525849374327,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "GLM 4K",
+      "method": "PADE-INT8",
+      "precision": "INT8",
+      "compute_pct": 86.3996983185,
+      "hbm_gb": 30.464960192,
+      "normalized_compute": 1.0,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "GLM 128K",
+      "method": "SALO2-Static",
+      "precision": "BF16",
+      "compute_pct": 12.0641106681,
+      "hbm_gb": 2944.10715136,
+      "normalized_compute": 0.23268625610039395,
+      "normalized_hbm": 0.150110743133
+    },
+    {
+      "group": "GLM 128K",
+      "method": "SALO2-Dynamic",
+      "precision": "BF16",
+      "compute_pct": 13.9685143924,
+      "hbm_gb": 7410.54935975,
+      "normalized_compute": 0.2694173989837842,
+      "normalized_hbm": 0.377840552068
+    },
+    {
+      "group": "GLM 128K",
+      "method": "SOFA",
+      "precision": "BF16",
+      "compute_pct": 37.9999310667,
+      "hbm_gb": 19612.9010483,
+      "normalized_compute": 0.732922793502194,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "GLM 128K",
+      "method": "PADE-INT8",
+      "precision": "INT8",
+      "compute_pct": 79.3746657565,
+      "hbm_gb": 22952.3110563,
+      "normalized_compute": 1.0,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "Qwen3-VL short",
+      "method": "SALO2-Static",
+      "precision": "BF16",
+      "compute_pct": 18.4110729697,
+      "hbm_gb": 615.254349393,
+      "normalized_compute": 0.31017436661777803,
+      "normalized_hbm": 0.191182659278
+    },
+    {
+      "group": "Qwen3-VL short",
+      "method": "SALO2-Dynamic",
+      "precision": "BF16",
+      "compute_pct": 21.509241667,
+      "hbm_gb": 1353.34306308,
+      "normalized_compute": 0.36236972290915626,
+      "normalized_hbm": 0.420534573985
+    },
+    {
+      "group": "Qwen3-VL short",
+      "method": "SOFA",
+      "precision": "BF16",
+      "compute_pct": 49.592095574,
+      "hbm_gb": 3218.14934323,
+      "normalized_compute": 0.8354861696126561,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "Qwen3-VL short",
+      "method": "PADE-INT8",
+      "precision": "INT8",
+      "compute_pct": 80.07822398,
+      "hbm_gb": 2346.67070886,
+      "normalized_compute": 1.0,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "Qwen3-VL long",
+      "method": "SALO2-Static",
+      "precision": "BF16",
+      "compute_pct": 12.6886462772,
+      "hbm_gb": 3450.35746998,
+      "normalized_compute": 0.28467114728233683,
+      "normalized_hbm": 0.125671924488
+    },
+    {
+      "group": "Qwen3-VL long",
+      "method": "SALO2-Dynamic",
+      "precision": "BF16",
+      "compute_pct": 21.4930292227,
+      "hbm_gb": 11356.8288125,
+      "normalized_compute": 0.48219842792788103,
+      "normalized_hbm": 0.413648309015
+    },
+    {
+      "group": "Qwen3-VL long",
+      "method": "SOFA",
+      "precision": "BF16",
+      "compute_pct": 49.2518905751,
+      "hbm_gb": 27455.2767775,
+      "normalized_compute": 1.1049714752495843,
+      "normalized_hbm": 1.0
+    },
+    {
+      "group": "Qwen3-VL long",
+      "method": "PADE-INT8",
+      "precision": "INT8",
+      "compute_pct": 77.732291035,
+      "hbm_gb": 18352.7433246,
+      "normalized_compute": 1.0,
+      "normalized_hbm": 1.0
+    }
+  ]
+}

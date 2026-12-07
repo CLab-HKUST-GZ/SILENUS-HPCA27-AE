@@ -1,0 +1,10 @@
+{
+  "python": "3.10.19",
+  "torch": "2.9.1",
+  "transformers": "4.57.3",
+  "flash-attn": "2.8.3",
+  "triton": "3.5.1",
+  "accelerate": "1.12.0",
+  "datasets": "4.7.0",
+  "numpy": "2.2.6"
+}

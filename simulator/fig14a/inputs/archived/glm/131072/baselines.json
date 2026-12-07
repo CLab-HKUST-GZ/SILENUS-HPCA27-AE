@@ -1,0 +1,60 @@
+{
+  "model": "GLM-4-9B-Chat-1M",
+  "buckets": {
+    "131072": {
+      "seq_len": 130560,
+      "sample_meta": {
+        "sample_id": 2,
+        "tokenized_length": 142796,
+        "seq_len": 130560,
+        "aligned_seq_len": 130560,
+        "prefix_length_rule": "Llama replay",
+        "dropped_trailing_tokens": 12236,
+        "prompt_sha256": "9839b9411d6c9a5b78875205cefe6139dac841666df6dae10117961274a99920",
+        "token_sha256": "970bf0ef74f5a8fd3339b56e30e39373a9c10eb311b8eabe1969451039038468"
+      },
+      "software_baseline_config": {
+        "XAttention": {
+          "block_size": 128,
+          "stride": 16,
+          "norm": 1,
+          "threshold": 0.9,
+          "select_mode": "inverse",
+          "use_triton": true,
+          "causal": true,
+          "chunk_size": 2048,
+          "kdb": 1,
+          "keep_sink": true,
+          "keep_recent": true
+        },
+        "PRISM": {
+          "LOW_FREQ_DIM": "96",
+          "HIGH_FREQ_DIM": "64",
+          "BLOCK_SIZE": "128",
+          "LOW_FREQ_THRESHOLD": "0.95",
+          "HIGH_FREQ_THRESHOLD": "0.95",
+          "CALIBRATE": "true",
+          "USE_TRITON_SELECT": "true",
+          "USE_TRITON_LOGITS": "true"
+        },
+        "MInference": {
+          "path": "vendor:MInference/minference/configs/glm-1m.json",
+          "starting_layer": -1,
+          "sha256": "6d35602b9a4f161e5d593392b883a2ca6c85bf20356e8612f55a49a47c50aa2c",
+          "counting": "shared 64x64 mask reconstruction"
+        }
+      },
+      "xattention_measurement": {
+        "threshold": 0.9,
+        "sample_id": 2,
+        "seq_len": 130560,
+        "token_sha256": "970bf0ef74f5a8fd3339b56e30e39373a9c10eb311b8eabe1969451039038468"
+      },
+      "densities_pct": {
+        "MInference_attn_only": 51.79809400188718,
+        "XAttention_attn_only": 37.39254613311996,
+        "PRISM_attn_only": 44.807459243376734
+      }
+    }
+  }
+}

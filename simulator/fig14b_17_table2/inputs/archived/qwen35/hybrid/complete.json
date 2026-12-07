@@ -1,0 +1,18 @@
+{
+  "layers": [
+    7,
+    11,
+    15,
+    19
+  ],
+  "sha256_after": {
+    "vendor:FlashPrefill/ruler/models/qwen35_sparse.py": "d7b18aaf54eed2cfff3000d94bf951f679f1bd9c118484769d8008a1b0eec62a",
+    "config.json": "b90b86f35c8e6925ef74ee04d0e758f0a845c83a42089ad82bbaa948de9b4204",
+    "vendor:qwen35_sparse_attention_search/0p8b_debug_layers/sparse.json": "fb183593c3d9783bcad1c7c79cb08eec930e4a62c5279323aba28ee29a1dc57d",
+    "vendor:qwen35_sparse_attention_search/0p8b_mix_first_last_dense/hybrid.json": "eccc015a3793eb834e428e033850308e6cd572063e7378f65d7655986e3b2fc6"
+  },
+  "device": "cuda",
+  "gpu": "NVIDIA A40",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8"
+}

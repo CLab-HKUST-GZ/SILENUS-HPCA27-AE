@@ -1,0 +1,28 @@
+name: Publish SILENUS environment
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 180
+    env:
+      IMAGE: ghcr.io/guojy18/silenus-hpca2027
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for Linux x86-64
+        run: docker build --platform linux/amd64 -t "$IMAGE:ae" -t "$IMAGE:$GITHUB_SHA" .
+      - name: Verify entry points in the clean image
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --mount "type=bind,source=$PWD,target=/artifact,readonly" "$IMAGE:ae" \
+            bash setup.sh check
+      - name: Push to GitHub Container Registry
+        env:
+          GHCR_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:ae"
+

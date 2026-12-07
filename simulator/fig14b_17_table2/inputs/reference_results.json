@@ -1,0 +1,145 @@
+{
+  "source": "Final archived artifact replay at d87aad93c449909259a2617b80d109fdb067cc89",
+  "normalizers": {
+    "sofa_sparse_cycles": 220117073920.0,
+    "pade_sparse_cycles": 142954770382.1445,
+    "bf16_area_scale": 4490117394646.253,
+    "bf16_power_scale": 3538127982024.862,
+    "int8_area_scale": 25621627404288.0,
+    "int8_power_scale": 3376595913932.8
+  },
+  "rows": [
+    {
+      "figure": "fig14b",
+      "group": "64K",
+      "series": "SALO2(S)",
+      "raw_value": "34.51056084392739"
+    },
+    {
+      "figure": "fig14b",
+      "group": "64K",
+      "series": "SALO2(D)",
+      "raw_value": "25.70831430878131"
+    },
+    {
+      "figure": "fig14b",
+      "group": "64K",
+      "series": "SOFA",
+      "raw_value": "85.08560676848222"
+    },
+    {
+      "figure": "fig14b",
+      "group": "64K",
+      "series": "PADE",
+      "raw_value": "39.73949538403295"
+    },
+    {
+      "figure": "fig14b",
+      "group": "128K",
+      "series": "SALO2(S)",
+      "raw_value": "57.31123857165045"
+    },
+    {
+      "figure": "fig14b",
+      "group": "128K",
+      "series": "SALO2(D)",
+      "raw_value": "76.11819693789084"
+    },
+    {
+      "figure": "fig14b",
+      "group": "128K",
+      "series": "SOFA",
+      "raw_value": "258.0677192496045"
+    },
+    {
+      "figure": "fig14b",
+      "group": "128K",
+      "series": "PADE",
+      "raw_value": "149.7442144570034"
+    },
+    {
+      "figure": "fig15",
+      "group": "SOFA",
+      "series": "sparse",
+      "raw_value": "1"
+    },
+    {
+      "figure": "fig15",
+      "group": "SOFA",
+      "series": "dense",
+      "raw_value": "0.0625"
+    },
+    {
+      "figure": "fig15",
+      "group": "SALO2(S)",
+      "series": "sparse",
+      "raw_value": "7.182940600599887"
+    },
+    {
+      "figure": "fig15",
+      "group": "SALO2(S)",
+      "series": "dense",
+      "raw_value": "0.5078125"
+    },
+    {
+      "figure": "fig15",
+      "group": "SALO2(D)",
+      "series": "sparse",
+      "raw_value": "4.45118145341061"
+    },
+    {
+      "figure": "fig15",
+      "group": "SALO2(D)",
+      "series": "dense",
+      "raw_value": "0.5078125"
+    },
+    {
+      "figure": "fig15",
+      "group": "PADE",
+      "series": "sparse",
+      "raw_value": "1"
+    },
+    {
+      "figure": "fig15",
+      "group": "PADE",
+      "series": "dense",
+      "raw_value": "0.03125"
+    },
+    {
+      "figure": "fig16",
+      "group": "SALO2(S/D)",
+      "series": "area",
+      "raw_value": "1"
+    },
+    {
+      "figure": "fig16",
+      "group": "SALO2(S/D)",
+      "series": "power",
+      "raw_value": "1"
+    },
+    {
+      "figure": "fig16",
+      "group": "SOFA",
+      "series": "area",
+      "raw_value": "0.1775968068149855"
+    },
+    {
+      "figure": "fig16",
+      "group": "SOFA",
+      "series": "power",
+      "raw_value": "0.8205128205128206"
+    },
+    {
+      "figure": "fig16",
+      "group": "PADE",
+      "series": "area",
+      "raw_value": "1"
+    },
+    {
+      "figure": "fig16",
+      "group": "PADE",
+      "series": "power",
+      "raw_value": "1"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "model": "glm",
+  "traces": {
+    "4096": {
+      "sample_meta": {
+        "sample_id": 1,
+        "seq_len": 3840,
+        "aligned_seq_len": 3840,
+        "token_sha256": "98c7fa4f1ee4803ed2088eed601d1ed2f3b18f32ff9ecf22e7108ff91e7c00e1",
+        "prompt_sha256": "44cdc2784405fa7a84e7d69e613f7b0a27af674db42fb8c6041c8400ab1ea5b2"
+      },
+      "seq_len": 3840,
+      "validation": {
+        "seq_len": 3840,
+        "abi_version": 3,
+        "records": 1280,
+        "head_types": {
+          "vs": 609,
+          "bs": 671
+        },
+        "vs_scheme_b": {
+          "1": 279,
+          "0": 330
+        },
+        "binary_bytes": 10993039
+      },
+      "config": "cfg/glm.json",
+      "config_sha256": "4ef103b13cd2361cf32b07122881ef658073ca659bdb8b725bbd8992df51d8e3"
+    }
+  }
+}

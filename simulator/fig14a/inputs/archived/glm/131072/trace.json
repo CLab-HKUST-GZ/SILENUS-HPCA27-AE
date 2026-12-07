@@ -1,0 +1,56 @@
+{
+  "model": "GLM-4-9B-Chat-1M",
+  "model_path": "glm-4-9b-chat-1m",
+  "config_path": "vendor:cfg/glm.json",
+  "architecture": {
+    "num_layers": 40,
+    "num_q_heads": 32,
+    "num_kv_heads": 4,
+    "hidden_size": 4096,
+    "intermediate_size": 13696,
+    "head_dim": 128
+  },
+  "gpu": "NVIDIA A800-SXM4-80GB",
+  "protected_checksums_before": {
+    "vendor:sparse_llama.py": "6b7720b027d4e6699793627230ce093f48ee786cc6f1dfb8934b1ca0b190aadc",
+    "vendor:sparse_glm.py": "4f1a02b61b5970901c3cd4bbe78b79d31568f2b3f36e58de82707b40a52290cd",
+    "vendor:cfg/glm.json": "4ef103b13cd2361cf32b07122881ef658073ca659bdb8b725bbd8992df51d8e3"
+  },
+  "traces": {
+    "131072": {
+      "sample_meta": {
+        "sample_id": 2,
+        "tokenized_length": 142796,
+        "seq_len": 130560,
+        "aligned_seq_len": 130560,
+        "prefix_length_rule": "Llama replay",
+        "dropped_trailing_tokens": 12236,
+        "prompt_sha256": "9839b9411d6c9a5b78875205cefe6139dac841666df6dae10117961274a99920",
+        "token_sha256": "970bf0ef74f5a8fd3339b56e30e39373a9c10eb311b8eabe1969451039038468"
+      },
+      "seq_len": 130560,
+      "elapsed_sec": 667.133613480255,
+      "peak_gpu_gb": 49.386392576,
+      "validation": {
+        "seq_len": 130560,
+        "abi_version": 3,
+        "records": 1280,
+        "head_types": {
+          "vs": 609,
+          "bs": 671
+        },
+        "vs_scheme_b": {
+          "1": 279,
+          "0": 330
+        },
+        "binary_bytes": 9403034119
+      }
+    }
+  },
+  "protected_checksums_after": {
+    "vendor:sparse_llama.py": "6b7720b027d4e6699793627230ce093f48ee786cc6f1dfb8934b1ca0b190aadc",
+    "vendor:sparse_glm.py": "4f1a02b61b5970901c3cd4bbe78b79d31568f2b3f36e58de82707b40a52290cd",
+    "vendor:cfg/glm.json": "4ef103b13cd2361cf32b07122881ef658073ca659bdb8b725bbd8992df51d8e3"
+  },
+  "total_elapsed_sec": 692.9863490629941
+}

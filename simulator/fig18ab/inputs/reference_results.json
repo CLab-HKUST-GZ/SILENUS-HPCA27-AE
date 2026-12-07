@@ -1,0 +1,14 @@
+{
+  "llama": {
+    "token_sha256": "100db51f3dcb3906120f8ef9467ccaa031a926a49ce6391089f4bc09deb8f06a",
+    "useful": 3282010955,
+    "executed": 3744719412,
+    "redundancy": 0.14098321527388077
+  },
+  "glm": {
+    "token_sha256": "c57d2ed723bcacdf9b03c1ceb0cc3f7682afbfb6eaf77dac955f18649977263e",
+    "useful": 5455450674,
+    "executed": 6484175318,
+    "redundancy": 0.1885682238687949
+  }
+}
