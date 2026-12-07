@@ -1,6 +1,6 @@
 # SILENUS Accuracy Evaluation
 
-> **Runtime Notice:** Full 128K accuracy benchmarks evaluate hundreds of long-context prompts and can take **several hours to over 14 hours per model-method pair** on an 80 GB GPU. Please check [Representative Runtimes](#5-representative-runtimes) before launching full suites. We recommend evaluating **Table II first**, and running **Table I** benchmarks as time permits (or with `--limit` for quick verification).
+> **Runtime Notice:** Full 128K accuracy benchmarks evaluate hundreds of long-context prompts and can take **several hours to over 14 hours per model-method pair** on an 80 GB GPU. Please check [Representative Runtimes](#5-representative-runtimes) before launching full suites. We recommend evaluating **Table II first**, and running **Table I** benchmarks as time permits.
 
 Run all commands below from the **artifact root directory** (the directory containing `accuracy/` and `simulator/`).
 
@@ -79,7 +79,7 @@ bash accuracy/run.sh videomme --method silenus-int8 --duration short
 bash accuracy/run.sh videomme --method xattention --duration short --limit 5 --videomme-dir /path/to/Video-MME
 ```
 
-*(Note: Selecting `salo2-static`, `salo2-dynamic`, `sofa`, or `pade` writes their published Table I reference scores from `paper_results.json` into the summary table without requiring a GPU.)*
+
 
 ---
 
