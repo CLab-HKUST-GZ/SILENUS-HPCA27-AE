@@ -1,6 +1,6 @@
 {
   "trace_version": 4,
-  "model": "Llama-3.1-8B",
+  "model": "GLM-4-9B-Chat-1M",
   "num_layers": 40,
   "num_q_heads": 32,
   "num_kv_heads": 4,
@@ -16,11 +16,9 @@
   "export_group_coords": true,
   "binary_abi_version": 3,
   "ambs_preliminary_policy": {
-    "mode": "calibrated",
-    "scan_order": "ascending causal 16-token K blocks, inclusive prefix maximum",
-    "score_bound": "calibrated 1.25x row max-mean gap upper bound (zero false drops)",
-    "forced_blocks": "included in candidate count",
-    "spill_bytes": "max(0, candidates * 4 - 32768); dense heads bypass"
+    "mode": "all_causal_candidates",
+    "scope": "Hardware replay spill upper bound using the configured workspace and 6-byte records",
+    "archived_spill_counters": "Retained for trace integrity checks on supported ABIs"
   },
   "layer_head_classification": {
     "0": {
@@ -7783,5 +7781,12 @@
         "use_scheme_b": false
       }
     }
+  },
+  "archived_ambs_counter_policy": {
+    "mode": "calibrated",
+    "scan_order": "ascending causal 16-token K blocks, inclusive prefix maximum",
+    "score_bound": "Post-hoc estimate using 1.25 times the observed row max-mean gap",
+    "forced_blocks": "included in candidate count",
+    "spill_bytes": "max(0, candidates * 4 - 32768); dense heads bypass"
   }
 }

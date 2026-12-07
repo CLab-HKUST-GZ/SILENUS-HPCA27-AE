@@ -46,7 +46,7 @@ inline BinaryAuditAggregate run_binary_trace_audit(
     const std::string& bin_path,
     uint32_t num_layers,
     uint32_t num_q_heads,
-    bool enable_hotq,
+    bool enable_tail_q_repl = true,
     uint32_t max_seq_len_crop = 0,
     bool count_causal_diagonal = false
 ) {
@@ -128,7 +128,7 @@ inline BinaryAuditAggregate run_binary_trace_audit(
                     : bv.meta->num_k_blocks;
                 MmapTraceReader::reconstruct_bs_qmasks(bv, local_qmasks, is_cropped ? c_qb : 0U, is_cropped ? c_kb : 0U);
                 BlockHeadSchedStats st = schedule_block_head_qmasks(
-                    local_qmasks.data(), c_qb, c_kb, enable_hotq);
+                    local_qmasks.data(), c_qb, c_kb, enable_tail_q_repl);
                 if (!is_cropped && static_cast<uint64_t>(st.useful_blocks) != bv.meta->total_active_blocks) {
                     ++mismatch_cnt;
                 }
@@ -268,7 +268,7 @@ inline FullModelSimResult simulate_silenus_model(
                 int r_id = bin_audit->map_layer_head_to_rec[idx];
                 if (r_id >= 0) exact_vs = &bin_audit->per_record_vs[r_id];
             }
-            hres[idx] = simulate_vs_head(core, crtf, crec, tr.seq_len, tr.head_dim, exact_vs, vs_cand_scale);
+            hres[idx] = simulate_vs_head(core, crtf, crec, tr.seq_len, tr.head_dim, tr.hidden_size, exact_vs, vs_cand_scale);
         }
     }
 

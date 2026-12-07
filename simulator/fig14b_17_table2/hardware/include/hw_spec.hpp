@@ -41,6 +41,7 @@ struct SILENUSCoreSpec {
     // ------------------------------------------------------------------------
     uint32_t    pac_lanes        = 128;
     uint32_t    pac_topk_chain   = 128;        // Mode 2: L=128 streaming top-k selector length
+    double      pac_topk_rate    = 1.0;        // Mode 2 input rate in candidates per cycle.
     uint32_t    pac_sparse_cyc   = 2;          // Mode 3: 1 cycle QK + 1 cycle PV per sparse slash pair
     double      pac_scores_cyc   = 16.0;       // Mode 1/4: streamed score reduction throughput
     double      pac_filter_cyc   = 32.0;       // Mode 5: AMBS row filtering throughput
@@ -63,10 +64,13 @@ struct SILENUSCoreSpec {
     // ------------------------------------------------------------------------
     // Step 5: Multi-Phase SRAM Scratchpad (MSS) & Off-Chip HBM Interface
     // ------------------------------------------------------------------------
-    uint32_t    total_sram_kb    = 278;        // 278 KiB (16-bit) / 139 KiB (INT8)
-    uint32_t    pred_sram_bytes  = 32 * 1024;  // 32 KiB dedicated prediction candidate buffer
-    double      hbm_bw_gbps      = 512.0;      // 512 GB/s aggregate HBM bandwidth (512 B/cycle)
-    double      hbm_pred_bw_bpc  = 64.0;       // 64 B/cycle background prediction HBM channel
+    uint32_t    total_sram_kb     = 278;        // Total SRAM in KiB (278 BF16, 139 INT8).
+    uint32_t    pred_sram_bytes   = 32 * 1024;  // Prediction workspace in bytes (16 KiB in INT8).
+    double      hbm_bw_gbps       = 512.0;      // Peak aggregate HBM bandwidth in GB/s (512 B/cycle at 1 GHz).
+    double      hbm_contig_eff    = 0.92;       // Fraction of peak bandwidth for contiguous transfers.
+    double      hbm_gather_eff    = 0.85;       // Fraction of peak bandwidth for scattered token K/V reads.
+    double      hbm_pred_bw_bpc   = 64.0;       // Prediction channel budget in bytes per cycle.
+    double      hbm_fallback_eff  = 0.78;      // Fraction of prediction bandwidth for CRTF fallback transfers.
 
     // ------------------------------------------------------------------------
     // Step 6: Synthesized TSMC 28 nm Silicon Area (mm^2) & Power (W) (Table III)
@@ -112,6 +116,7 @@ struct SILENUSCoreSpec {
         s.name            = "SILENUS-INT8";
         s.is_int8         = true;
         s.total_sram_kb   = 139;
+        s.pred_sram_bytes = 16 * 1024;
         s.area_msa_mm2    = 6.165;
         s.area_pac_mm2    = 0.069;
         s.area_sfu_mm2    = 0.542;

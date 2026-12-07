@@ -4635,7 +4635,7 @@
     ]
   ],
   "protected": {
-    "vendor:video_input.py": "737aae70034ed403bd7c5722f65da22286d78ad63a3d1ff9f2e25b3b944dfab5",
+    "vendor:video_input.py": "b52f8050146b19c2f739bdbf2ae50d0b96eff84701882374305ad0135236b490",
     "vendor:cfg/qwen-vl.json": "96f2f44917dcdea070541dab6f16b4acce54d39671c34f8cc98527a46a620334"
   },
   "token_sha256": "70ac6eacdfb090a60e5064300a90a230e1e71dc666ce79d509e0af5706036aae",

@@ -60,7 +60,6 @@ def export_block(q, k, layer, head, cfg, exporter):
     mb, ml, mf = triplet
     pos = torch.arange(blocks, device=q.device)
     mask = torch.empty((1, 1, blocks, blocks), dtype=torch.bool, device=q.device)
-    prelim = []
     token_lengths = density._block_lengths(length, 16, q.device)
     active = 0
     for start in range(0, blocks, 128):
@@ -76,12 +75,7 @@ def export_block(q, k, layer, head, cfg, exporter):
         keep = ((maximum - masked <= margin + mf * gap) | forced) & allowed
         active += density._block_active_count(keep, rows, token_lengths)
         mask[0, 0, start:start+128] = keep
-        prefix = score.cummax(dim=-1).values
-        cand = ((prefix - score <= margin + mf * (1.25 * gap)) | forced) & allowed
-        assert not torch.any(keep & ~cand).item()
-        prelim.append(cand.sum(dtype=torch.int64).item())
-    exporter.record_bs_heads(layer, [head], [triplet], mask, length,
-                             np.asarray([prelim], dtype=np.int64))
+    exporter.record_bs_heads(layer, [head], mask, length)
     return active
 
 def make_vs_observer():
@@ -110,11 +104,7 @@ def export_legacy(q, k, layer, heads, exporter):
             expanded = keep[:, j:j+1, pos[:, None] // 4, pos[None, :] // 4]
             expanded &= pos[:, None] >= pos[None, :]
             # Four coarse-block profile heads use native 64-token masks.
-            # Their selected entries give a lower bound on AMBS candidates.
-            candidate = [expanded[:, :, start:start+128].sum(dtype=torch.int64).item()
-                         for start in range(0, n16, 128)]
-            exporter.record_bs_heads(layer, [head], [(0, 0, 0)], expanded, length,
-                                     np.asarray([candidate], dtype=np.int64))
+            exporter.record_bs_heads(layer, [head], expanded, length)
     scope = dict(vars(density), _fig14_export=capture)
     exec(src, scope)
     return scope["_legacy_block_records"](q, k, layer, heads)
@@ -199,7 +189,7 @@ def main():
             else:
                 trace_dir = shard / f"trace_{layer:02}"
                 exporter = trace_module.SilenusHWTraceExporter(str(trace_dir), max_samples=1, export_group_coords=True,
-                                                                trace_abi_version=3, ambs_prelim_bound_mode="calibrated")
+                                                                trace_abi_version=3)
                 exporter.configure_model(36, 32, 8, 4096, 12288, 128, None, 0)
                 exporter.begin_seq_len(length)
                 stats = export_silenus(q, k, layer, meta, config, exporter, vs)

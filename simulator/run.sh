@@ -76,6 +76,7 @@ export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
 
 if [[ "$mode" == full ]]; then
+    source "$root/gpu_env.sh"
     export LLAMA_MODEL="$(realpath -m -- "${LLAMA_MODEL:-$models/llama}")"
     export GLM_MODEL="$(realpath -m -- "${GLM_MODEL:-$models/glm}")"
     export QWEN_VL_MODEL="$(realpath -m -- "${QWEN_VL_MODEL:-$models/qwen-vl}")"

@@ -13,7 +13,7 @@ Architecture & Trace Pipeline Overview:
            `SilenusHWTraceExporter` metadata (`SLNS` ABI v3 `.bin` + `SILENUS_TRACE_V2` `.txt`).
   Step 3 : Dispatch all 40 ChatGLM transformer layers (`671` Block-Sparse + `609` Vertical-Slash
            = `1,280` heads) through `sparse_base.batched_sparse_prefill(...)` so that exact
-           Q-axis 8-bit BZR masks, AMBS 32 KiB spill counts, and V/S indices are recorded.
+           Q-axis 8-bit BZR masks and V/S indices are recorded.
   Step 4 : Chunk the `13,696`-dim SwiGLU MLP (`dense_h_to_4h` -> `dense_4h_to_h`) along the
            sequence dimension (`GLM_MLP_CHUNK_SIZE = 1024`) to bound peak activation memory
            during 128K prefill on a single 80 GB GPU.

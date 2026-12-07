@@ -212,14 +212,8 @@ inline AcceleratorEvalSummary simulate_software_sparse_baseline(
     // Prediction is accounted separately by the Figure 14(a) replay.
     res.raw_compute_pct_vs_dense = std::min(100.0, measured_attn_density_pct);
 
-    // Off-chip memory traffic (QKV projection + metadata/prediction + formal attention):
+    // Projection and formal attention traffic. Replay adds method-specific prediction bytes.
     const double qkv_bytes = L * (3.0 * S * D + (D * D + 2.0 * D * Dkv) + S * (D + 2.0 * Dkv)) * 2.0;
-    const double nb16      = std::ceil(S / 16.0);
-    const double causal_b  = nb16 * (nb16 + 1.0) * 0.5;
-    // Conventional block/2-pass index prediction traffic: pooled Q/K read (2 * nb16 * dh * 2B)
-    // plus FP32 block score write (4B) and FP16 threshold/mask readback (2B) per causal block.
-    const double pred_bytes = L * Hq * (2.0 * nb16 * dh * 2.0 + causal_b * (4.0 + 2.0));
-
     double tile_causal_sum = 0.0;
     for (uint32_t t0 = 0; t0 < tr.seq_len; t0 += 128U) {
         tile_causal_sum += std::min<uint32_t>(tr.seq_len, t0 + 128U);
@@ -241,11 +235,10 @@ inline AcceleratorEvalSummary simulate_software_sparse_baseline(
     }
     const double formal_dens = measured_attn_density_pct / 100.0;
     const double formal_bytes = L * Hq * (
-        S * dh * 2.0 + (formal_dens * tile_causal_sum / kv_l2_eff) * 2.0 * dh * 2.0 + S * dh * 2.0 * 2.0
+        S * dh * 2.0 + (formal_dens * tile_causal_sum / kv_l2_eff) * 2.0 * dh * 2.0 + S * dh * 2.0
     );
 
     res.proj_hbm_gb   = qkv_bytes / 1e9;
-    res.pred_hbm_gb   = pred_bytes / 1e9;
     res.formal_hbm_gb = formal_bytes / 1e9;
     res.total_hbm_gb  = res.proj_hbm_gb + res.pred_hbm_gb + res.formal_hbm_gb;
     return res;

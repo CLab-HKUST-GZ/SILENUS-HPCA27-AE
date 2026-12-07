@@ -42,8 +42,10 @@ def read_compact(path, config, seq_len):
             fields = next(lines).split()
             kind = int(fields[1])
             require(int(fields[0]) == head, "compact head order")
-            declared = config["layer_head_classification"][str(layer)][str(head)]["type"]
-            require(kind == {"dense": 0, "bs": 1, "vs": 2}[declared], "compact head type")
+            require(kind in (0, 1, 2), "compact head type")
+            if config["layer_head_classification"]:
+                declared = config["layer_head_classification"][str(layer)][str(head)]["type"]
+                require(kind == {"dense": 0, "bs": 1, "vs": 2}[declared], "static/compact head type")
             if kind == 0:
                 continue
             require(len(fields) == (3 if kind == 1 else 6), "compact head fields")
@@ -58,6 +60,11 @@ def validate(directory, seq_len):
     directory = Path(directory)
     config = json.loads((directory / "hw.json").read_text())
     require(config["trace_version"] in (3, 4), "static trace version")
+    row_stats_layout = config.get("vs_row_stats_layout", "native")
+    require(row_stats_layout in ("native", "omitted"), "VS row stats layout")
+    static_heads = config["layer_head_classification"]
+    require(static_heads or row_stats_layout == "omitted", "missing native static head classification")
+    expected_vs_rows = 0 if row_stats_layout == "omitted" else (seq_len + 31) // 32
     compact = read_compact(directory / f"compact-{seq_len}.txt", config, seq_len)
     path = directory / f"trace-{seq_len}.bin"
     seen = set()
@@ -83,8 +90,9 @@ def validate(directory, seq_len):
             seen.add((sample, layer, head))
             require(sample == 0 and 0 <= layer < nl and 0 <= head < nqh, "head record range")
             require(nqh % nkvh == 0 and kv == head // (nqh // nkvh), "binary KV grouping")
-            classification = config["layer_head_classification"][str(layer)][str(head)]
-            require(classification["kv_head"] == kv, "static/binary KV identity")
+            if static_heads:
+                classification = static_heads[str(layer)][str(head)]
+                require(classification["kv_head"] == kv, "static/binary KV identity")
             fields, arrays = compact[layer, head]
             require(kind == int(fields[1]) - 1, "binary/compact head type")
             counts["bs" if kind == 0 else "vs"] += 1
@@ -115,7 +123,7 @@ def validate(directory, seq_len):
             else:
                 use_sb, r0, r1, r2, vb, sb, rows, nv, ns, bins = struct.unpack_from("<BBBBIIHHHH", payload)
                 require((r0, r1, r2) == (0, 0, 0) and bins == 14, "VS reserved/bin fields")
-                require(rows == (seq_len + 31) // 32 and size == 76 + 4 * (rows + nv + ns), "VS payload size")
+                require(rows == expected_vs_rows and size == 76 + 4 * (rows + nv + ns), "VS payload size")
                 modes[str(use_sb)] += 1
 
     require(seen == {(0, layer, head) for layer, head in compact}, "binary layer/head coverage")

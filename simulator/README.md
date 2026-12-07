@@ -89,6 +89,10 @@ bash simulator/run.sh full --only fig18ab --models "$PWD/simulator/models"
 
 Fresh traces, CSVs, and rendered figures are written to `simulator/<bundle>/results/full/`.
 
+Each exporter uses the first visible GPU. Set `CUDA_VISIBLE_DEVICES` to select
+another device. GPU workers share the default `simulator/.cache/triton` cache
+and use `TRITON_CACHE_DIR` when supplied by the caller.
+
 ---
 
 ## Representative Runtimes
@@ -130,3 +134,36 @@ Fresh traces, CSVs, and rendered figures are written to `simulator/<bundle>/resu
 | `requirements/` | Pinned pip dependencies for CPU plotting (`cpu.txt`), primary GPU export (`gpu.txt`), and Qwen3.5 (`qwen35.txt`). |
 | `native/` | CUDA index compiler source (`index/convert_indexes.cu`), build script, and precompiled Docker binaries. |
 | `fig14a/`, `fig14b_17_table2/`, `fig18ab/` | Self-contained experiment bundles (`hardware/` C++17 sources, `software/` exporters & PDF plotters, `inputs/`, and `README.md`). |
+## Traffic and timing assumptions
+
+V/S traffic counts the K-axis union of the vertical columns and geometric
+slash footprints in each resident group of Q windows. Reuse is modeled within
+a head. The BF16 and INT8 models keep three and two long-sequence windows,
+respectively, with BF16 output accumulation and 32 KiB and 16 KiB prediction
+workspaces. The latter split is a capacity-based assumption.
+
+Trace export records the final masks. The C++ simulator uses the causal
+all-candidate upper bound and 6-byte score/index records to model AMBS spills.
+New exports zero-fill the reserved spill fields to preserve the trace ABI.
+Replay still checks the binary and compact fields for agreement where supported,
+including archived nonzero counters. The standalone Figure 17 model counts
+materialized prediction intermediates and includes the expected CRTF fallback
+transfers. Its baseline uses the matched Block output density. Figure 14(a)
+estimates software predictor traffic from the explicit tensor shapes. These
+are analytical traffic estimates before GPU caching and workspace effects.
+
+The Block simulator uses the fixed half-array schedule in Sec. VI-D and
+enables Tail-Q-Repl, a legacy analytical tail-balancing heuristic. Tail-Q-Repl
+pairs simulated PE-group loads after fixed-half scheduling and charges Q load
+and SFU merge slots. The heuristic does not construct the load-sorted group
+assignment on the fixed half-array datapath. A 1-cycle bypass hop is an
+architectural timing assumption. Figure 18(a) counts inactive
+PE slots in issued Block spans at their full slot cost, and Naive Padding
+counts the blocks executed by each issued tile.
+
+Figure 17 reports an analytical standalone Top-p pipeline with separate
+GEMM, causal masking, softmax and sorting stages. The model charges one
+write and one read for each off-chip tensor, including the unmasked
+FP32 score matrix. Both selectors use the same measured density for the
+final index handoff. The available traces provide final masks and density
+statistics.

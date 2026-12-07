@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace silenus {
@@ -93,7 +94,8 @@ public:
 struct BlockHeadSchedStats {
     int64_t useful_blocks             = 0;  // Exact kept 16x16 blocks
     int64_t unique_kv_blocks          = 0;  // Non-zero 16-token K-blocks across 128-Q subgroups
-    int64_t kv_sram_cached_blocks     = 0;  // Unique 16-token K/V HBM block fetches under 278 KiB SRAM multi-subgroup residency
+    int64_t kv_sram_cached_blocks     = 0;  // BF16, at most three resident subgroups
+    int64_t kv_sram_cached_blocks_int8 = 0; // INT8, at most two with BF16 O
     int64_t naive_128_blocks          = 0;  // Naive 128x128 tile padding executed blocks (Fig. 18a)
     int64_t zcc_blocks                = 0;  // Column Cut (ZCC) executed blocks w/ K-tile packing tail (Fig. 18a)
     int64_t silenus_exec_blocks       = 0;  // SILENUS BZR regularized filled blocks (active PEs)
@@ -110,7 +112,7 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
     const uint8_t* qmasks,      // [num_q_subgroups, num_k_blocks]
     uint32_t       num_qb,
     uint32_t       num_kb,
-    bool           enable_hotq  = true
+    bool           enable_tail_q_repl = true
 ) {
     const auto& bzr = BZRTable::instance();
     const uint32_t num_q_sub = (num_qb + 7U) / 8U;
@@ -158,25 +160,24 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
 
                     uint32_t edge_idle = 0U;
                     uint32_t span_idle = 0U;
-                    // Internal 0s strictly inside [first_set .. last_set] are hopped via 1-cycle bypass muxes (Fig. 10),
-                    // incurring E[U(0,16)] = 8 cycles (0.5 of a 16-cycle block) of inter-wave phase-skew bubble!
+                    // An inactive PE group inside an issued wave still occupies a block slot.
                     if (info.cls == 1U) {
                         const uint32_t lz_dom = first_set - q_lo;
                         const uint32_t rz_dom = (q_hi - 1U) - last_set;
                         const uint32_t outer_idle = lz_dom + rz_dom;
                         const uint32_t span_w = col_causal - outer_idle;
                         const uint32_t internal_holes = (span_w > info.filled_ones) ? (span_w - info.filled_ones) : 0U;
-                        span_idle = outer_idle + (internal_holes + 1U) / 2U;
+                        span_idle = outer_idle + internal_holes;
                     } else if (info.cls >= 2U && info.cls <= 8U) {
                         edge_idle = (q_hi - 1U) - last_set;
                         const uint32_t span_w = col_causal - edge_idle;
                         const uint32_t internal_holes = (span_w > info.filled_ones) ? (span_w - info.filled_ones) : 0U;
-                        span_idle = (internal_holes + 1U) / 2U;
+                        span_idle = internal_holes;
                     } else {
                         edge_idle = first_set - q_lo;
                         const uint32_t span_w = col_causal - edge_idle;
                         const uint32_t internal_holes = (span_w > info.filled_ones) ? (span_w - info.filled_ones) : 0U;
-                        span_idle = (internal_holes + 1U) / 2U;
+                        span_idle = internal_holes;
                     }
 
                     st.useful_blocks          += info.popcnt;
@@ -191,9 +192,8 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
                 }
             }
             if (tile_active) {
-                // Hardware 128x128 systolic array clocks all 64 16x16 blocks (causal mask applied in SFU post-QK^T)
-                // plus +5 PE-block equivalents (10-cycle sparse tile-jump/latch bubble) on off-diagonal sparse tiles
-                st.naive_128_blocks += (kg == qs) ? 64 : (64 + 5);
+                // All 64 blocks in an issued 128x128 tile execute.
+                st.naive_128_blocks += 64;
             }
             // ZCC packs non-zero 16-token K-columns into 4-block (64-token) systolic K-tiles per 8x128 region;
             // unused K-columns in the region's tail K-tile spin idle across all 8 Q-groups
@@ -210,7 +210,6 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
         //  Layer 1: (a) Complementary R_y + L_x (x + y >= 8) pairing, (b) Same-side half-array remapping
         //           (<< 4 for leftover R4..R7, >> 4 for leftover L4..L7 onto idle 4-group array half), and
         //           (c) Monotonic wavefront ordering (Half-Array -> L1..L7 -> R_solo -> Dense) with zero skew bubble.
-        //  Layer 2: Static pairwise Hot-Q replication into early-finishing cold PE groups (+16 cyc Q-load + 16 cyc SFU merge).
         st.ssu_sched_cycles += static_cast<int64_t>(nz_buf.size());
         q_dense.clear();
         for (int b = 1; b <= 7; ++b) {
@@ -298,8 +297,8 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
         }
 
         // 3. Monotonic Skew-Free Wave Issue onto 8-Group Wave-Pipelined MSA (next_free[0..7])
-        int64_t next_free[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-        int64_t grp_cyc[8]   = {0, 0, 0, 0, 0, 0, 0, 0};
+        int64_t next_free[8] = {};
+        int64_t grp_cyc[8] = {};
         int64_t bus_clk      = half_pairs.empty() ? 0 : 16; // +16 cyc Q-half load when half-array remapping used
         int64_t finish_time  = bus_clk;
         int64_t sub_solo_idle_blocks = half_pairs.empty() ? 0 : 8; // 8 group-slots during 16-cyc Q-half load
@@ -375,9 +374,12 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
             issue_solo(md);
         }
 
-        // 4. Layer 2: Two-Pass Static Hot-Q Replication into early-finishing cold PE groups
+        // Tail-Q-Repl models an additional two-pass tail rebalance.
+        // It pairs PE groups by load and charges Q loading and SFU merging.
+        // Sec. VI-D describes the fixed half-array replication above. The
+        // load-sorted group assignment here is an analytical extension.
         int64_t net_solo_idle_blocks = sub_solo_idle_blocks;
-        if (enable_hotq && nz_buf.size() > 8) {
+        if (enable_tail_q_repl && nz_buf.size() > 8) {
             std::array<int64_t, 8> t_sorted;
             for (int g = 0; g < 8; ++g) t_sorted[g] = grp_cyc[g];
 
@@ -386,7 +388,7 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
                 std::sort(t_sorted.begin(), t_sorted.end());
                 for (int k = 0; k < 4; ++k) {
                     if (t_sorted[7 - k] - t_sorted[k] > 64) {
-                        // Cold group k loads static copy of hot Q_{7-k} (+16 cyc) & merges partial (m,l,O) in SFU (+16 cyc)
+                        // Less loaded group k copies Q from group 7-k (+16 cyc) & merges partial (m,l,O) in SFU (+16 cyc)
                         const int64_t t_bal = (t_sorted[k] + 16 + t_sorted[7 - k]) / 2 + 16;
                         t_sorted[k]     = t_bal;
                         t_sorted[7 - k] = t_bal;
@@ -394,16 +396,16 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
                     }
                 }
             }
-            int64_t hotq_max = 0;
-            for (int g = 0; g < 8; ++g) hotq_max = std::max(hotq_max, t_sorted[g]);
+            int64_t tail_repl_max = 0;
+            for (int g = 0; g < 8; ++g) tail_repl_max = std::max(tail_repl_max, t_sorted[g]);
 
             const int64_t kbus_floor = static_cast<int64_t>((nz_buf.size() + 1U) / 2U) * 16 + 64;
             const int64_t comp_floor = (sub_exec_blocks * 16 + 7) / 8 + 64;
-            const int64_t hotq_finish = std::max({hotq_max + 64, kbus_floor, comp_floor});
-            if (hotq_finish < finish_time) {
-                // Hot-Q reclaims skewed solo-stream idle PE groups across cold groups, leaving Q-load/SFU-merge slots
+            const int64_t tail_repl_finish = std::max({tail_repl_max + 64, kbus_floor, comp_floor});
+            if (tail_repl_finish < finish_time) {
+                // Charge Q-load and SFU-merge slots for the rebalanced tail
                 net_solo_idle_blocks = repl_ovh_blocks;
-                finish_time = hotq_finish;
+                finish_time = tail_repl_finish;
             }
         }
 
@@ -411,11 +413,9 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
         st.msa_wave_qk_cycles += finish_time;
     }
 
-    // 5. On-Chip 278 KiB SRAM (139 KiB INT8) Chunk-Bounded 3-Subgroup K/V Residency Accounting (Table III):
-    //    SRAM layout for long-context prefill (num_qb >= 1024, i.e., S >= 16K):
-    //      96 KiB Q (3x128x128) + 96 KiB O (3x128x128) + 3 KiB (m,l) + 32 KiB Pred + 16 KiB KV ping-pong
-    //      + 32 KiB persistent 4-block (64-token) sink buffer = 275 KiB <= 278 KiB (137.5 KiB <= 139 KiB INT8).
-    //    Bounded strictly within each 16-subgroup (2048-row) AMBS chunk (5x3 + 1x1 = 16 subgroups, zero cross-chunk lookahead).
+    // The 128-dimensional BF16 layout uses 275 KiB with three groups.
+    // INT8 with BF16 O uses 138 KiB with two groups and a 16 KiB prediction buffer.
+    // Both layouts pin up to 64 sink tokens and stop reuse at the AMBS chunk boundary.
     if (num_qb >= 1024U && num_kb > 0U) {
         const uint32_t sink_kb = std::min<uint32_t>(4U, num_kb);
         int64_t cached_fetches = 0;
@@ -432,37 +432,42 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
                 }
             }
         }
-        for (uint32_t qs0 = 0; qs0 < num_q_sub; ) {
-            const uint32_t chunk_end = std::min<uint32_t>(num_q_sub, ((qs0 / 16U) + 1U) * 16U);
-            const uint32_t qs_end    = std::min<uint32_t>(chunk_end, qs0 + 3U);
-            const uint32_t c_kb      = std::min<uint32_t>(num_kb, qs_end * 8U);
-            const uint32_t diag_k    = qs0 * 8U;
-            const uint8_t* r0 = qmasks + static_cast<size_t>(qs0) * num_kb;
-            const uint8_t* r1 = (qs0 + 1U < qs_end) ? (qmasks + static_cast<size_t>(qs0 + 1U) * num_kb) : nullptr;
-            const uint8_t* r2 = (qs0 + 2U < qs_end) ? (qmasks + static_cast<size_t>(qs0 + 2U) * num_kb) : nullptr;
+        const auto count_resident = [&](uint32_t resident_groups) {
+            auto fetches = cached_fetches;
+            for (uint32_t qs0 = 0; qs0 < num_q_sub; ) {
+                const uint32_t chunk_end = std::min<uint32_t>(num_q_sub, ((qs0 / 16U) + 1U) * 16U);
+                const uint32_t qs_end    = std::min<uint32_t>(chunk_end, qs0 + resident_groups);
+                const uint32_t c_kb      = std::min<uint32_t>(num_kb, qs_end * 8U);
+                const uint32_t diag_k    = qs0 * 8U;
+                const uint8_t* r0 = qmasks + static_cast<size_t>(qs0) * num_kb;
+                const uint8_t* r1 = (qs0 + 1U < qs_end) ? (qmasks + static_cast<size_t>(qs0 + 1U) * num_kb) : nullptr;
+                const uint8_t* r2 = (qs0 + 2U < qs_end) ? (qmasks + static_cast<size_t>(qs0 + 2U) * num_kb) : nullptr;
 
-            const uint32_t fast_hi = std::min<uint32_t>(c_kb, diag_k);
-            for (uint32_t k = sink_kb; k < fast_hi; ++k) {
-                uint8_t u = r0[k];
-                if (r1) u |= r1[k];
-                if (r2) u |= r2[k];
-                if (u != 0U) ++cached_fetches;
-            }
-            for (uint32_t k = std::max<uint32_t>(sink_kb, fast_hi); k < c_kb; ++k) {
-                bool hit = false;
-                for (uint32_t qs = qs0; qs < qs_end; ++qs) {
-                    const uint32_t q_lo = (k > qs * 8U) ? (k - qs * 8U) : 0U;
-                    const uint32_t q_hi = std::min<uint32_t>(8U, num_qb - qs * 8U);
-                    if (q_lo < q_hi) {
-                        const uint8_t vm = static_cast<uint8_t>(((1U << q_hi) - 1U) & ~((1U << q_lo) - 1U));
-                        if ((qmasks[static_cast<size_t>(qs) * num_kb + k] & vm) != 0U) { hit = true; break; }
-                    }
+                const uint32_t fast_hi = std::min<uint32_t>(c_kb, diag_k);
+                for (uint32_t k = sink_kb; k < fast_hi; ++k) {
+                    uint8_t u = r0[k];
+                    if (r1) u |= r1[k];
+                    if (r2) u |= r2[k];
+                    if (u != 0U) ++fetches;
                 }
-                if (hit) ++cached_fetches;
+                for (uint32_t k = std::max<uint32_t>(sink_kb, fast_hi); k < c_kb; ++k) {
+                    bool hit = false;
+                    for (uint32_t qs = qs0; qs < qs_end; ++qs) {
+                        const uint32_t q_lo = (k > qs * 8U) ? (k - qs * 8U) : 0U;
+                        const uint32_t q_hi = std::min<uint32_t>(8U, num_qb - qs * 8U);
+                        if (q_lo < q_hi) {
+                            const uint8_t vm = static_cast<uint8_t>(((1U << q_hi) - 1U) & ~((1U << q_lo) - 1U));
+                            if ((qmasks[static_cast<size_t>(qs) * num_kb + k] & vm) != 0U) { hit = true; break; }
+                        }
+                    }
+                    if (hit) ++fetches;
+                }
+                qs0 = qs_end;
             }
-            qs0 = qs_end;
-        }
-        st.kv_sram_cached_blocks = cached_fetches;
+            return fetches;
+        };
+        st.kv_sram_cached_blocks = count_resident(3);
+        st.kv_sram_cached_blocks_int8 = count_resident(2);
     }
     return st;
 }
@@ -551,7 +556,9 @@ struct VSHeadSchedStats {
     int64_t silenus_total_exec     = 0;  // Exact total executed pairs across all 128-row Q windows (Fig. 18b)
     int64_t kv_contig_tokens       = 0;  // Contiguous HBM burst K/V tokens (128-wide dense slash bands)
     int64_t kv_gather_tokens       = 0;  // Gathered K/V tokens (vertical columns + sparse singletons)
-    int64_t kv_tokens_fetched      = 0;  // Total K/V tokens fetched across 128-row Q windows
+    int64_t kv_tokens_fetched      = 0;  // BF16 total K/V tokens
+    int64_t kv_contig_tokens_int8  = 0;
+    int64_t kv_gather_tokens_int8  = 0;
     int64_t msa_cycles             = 0;
     int64_t pac_cycles             = 0;
     int64_t balanced_exec_cycles   = 0;
@@ -719,14 +726,47 @@ inline VSHeadSchedStats schedule_vs_head_indices(
     int64_t total_msa_cyc         = 0;
     int64_t total_pac_cyc         = 0;
     int64_t total_win_cyc         = 0;
-    int64_t total_kv_contig       = 0;
-    int64_t total_kv_gather       = 0;
-
-    // 278 KiB SRAM residency: 96 persistent vertical sink tokens + 3-window (384-row) Q residency for S >= 16K
+    // Project each scheduled slash span onto the K axis. A diagonal d touches
+    // [max(0,q0-d),q1-d), and a dense band touches the union over its offsets.
+    using Interval = std::pair<int32_t, int32_t>;
+    struct WindowFetches {
+        std::vector<Interval> dense;
+        std::vector<Interval> sparse;
+    };
+    std::array<WindowFetches, 3> windows;
+    std::vector<uint8_t> on_pac(spans.size(), 0);
+    std::vector<Interval> merged;
     const bool use_multi_q_sram = (seq_len >= 16384U);
     const int32_t pinned_v_sinks = use_multi_q_sram
-        ? std::min<int32_t>(96, static_cast<int32_t>(v_asc.size())) : 0;
-    total_kv_gather += pinned_v_sinks;
+        ? std::min<int32_t>(64, static_cast<int32_t>(v_asc.size())) : 0;
+    const int32_t pinned_end = pinned_v_sinks ? v_asc[pinned_v_sinks - 1] + 1 : 0;
+    st.kv_gather_tokens = st.kv_gather_tokens_int8 = pinned_v_sinks;
+
+    const auto count_fetches = [&](int32_t last_q, uint32_t width,
+                                   uint32_t win_idx, bool include_sparse) {
+        merged.clear();
+        for (uint32_t j = 0; j < width; ++j) {
+            const auto& w = windows[(win_idx - j) % windows.size()];
+            merged.insert(merged.end(), w.dense.begin(), w.dense.end());
+            if (include_sparse)
+                merged.insert(merged.end(), w.sparse.begin(), w.sparse.end());
+        }
+        std::sort(merged.begin(), merged.end());
+        int64_t count = include_sparse ? v_pref[last_q] - v_pref[std::min(last_q, pinned_end)] : 0;
+        int32_t lo = 0, hi = 0;
+        for (const auto& [start, end] : merged) {
+            if (start > hi) {
+                if (include_sparse) count += hi - lo - (v_pref[hi] - v_pref[lo]);
+                else count += hi - lo - (v_pref[std::min(hi, pinned_end)] -
+                                          v_pref[std::min(lo, pinned_end)]);
+                lo = start;
+            }
+            hi = std::max(hi, end);
+        }
+        if (include_sparse) return count + hi - lo - (v_pref[hi] - v_pref[lo]);
+        return count + hi - lo - (v_pref[std::min(hi, pinned_end)] -
+                                    v_pref[std::min(lo, pinned_end)]);
+    };
 
     uint32_t win_idx = 0;
     for (int32_t q0 = 0; q0 < S; q0 += 128, ++win_idx) {
@@ -768,7 +808,7 @@ inline VSHeadSchedStats schedule_vs_head_indices(
         };
 
         int64_t pac_sl_w    = 0;
-        int64_t kv_gather_w = 0;
+        std::fill_n(on_pac.begin(), active_spans, 0);
         // SSU 14-bucket threshold scan: route low-occupancy spans (up to bucket 5, count <= 60) to PAC Mode 3
         // strictly while PAC queue time stays <= simultaneous MSA runtime!
         for (int32_t cnt = 1; cnt <= 60; ++cnt) {
@@ -786,7 +826,7 @@ inline VSHeadSchedStats schedule_vs_head_indices(
                     msa_band_raw_w -= m_raw;
                     msa_sl_w       -= m_dedup;
                     n_msa_spans     = next_nsp;
-                    kv_gather_w    += (p_pairs + H - 1) / std::max<int32_t>(1, H);
+                    on_pac[si] = 1;
                 } else {
                     goto done_vs_window_balance;
                 }
@@ -796,28 +836,50 @@ inline VSHeadSchedStats schedule_vs_head_indices(
 
         const int64_t m_cyc_w = calc_msa_cyc(msa_band_raw_w, n_msa_spans);
         const int64_t p_cyc_w = pac_sl_w * 2;
-        const int64_t kv_contig_w = use_multi_q_sram
-            ? ((msa_band_raw_w + 3 * H - 1) / std::max<int32_t>(1, 3 * H))
-            : ((msa_sl_w + H - 1) / std::max<int32_t>(1, H));
-        const bool fetch_v_group = !use_multi_q_sram || ((win_idx % 3U) == 2U) || (q1 == S);
-        const int64_t v_fetch_w  = fetch_v_group ? std::max<int32_t>(0, n_vis_v - pinned_v_sinks) : 0;
+        auto& fetches = windows[win_idx % windows.size()];
+        fetches.dense.clear();
+        fetches.sparse.clear();
+        const auto append = [](std::vector<Interval>& ranges, int32_t lo, int32_t hi) {
+            // Spans and offsets are visited backwards, so K starts are nondecreasing.
+            if (!ranges.empty() && lo <= ranges.back().second)
+                ranges.back().second = std::max(ranges.back().second, hi);
+            else
+                ranges.emplace_back(lo, hi);
+        };
+        for (size_t j = active_spans; j > 0; --j) {
+            const auto& sp = spans[j - 1];
+            if (on_pac[j - 1]) {
+                for (size_t si = sp.idx_end; si > sp.idx_begin; --si) {
+                    const int32_t d = s_asc[si - 1];
+                    if (d < q1) append(fetches.sparse, std::max(0, q0 - d), q1 - d);
+                }
+            } else {
+                append(fetches.dense, std::max(0, q0 - sp.s_end), q1 - sp.s_start);
+            }
+        }
+        const auto charge = [&](uint32_t group_size, int64_t& contig, int64_t& gather) {
+            const uint32_t width = win_idx % group_size + 1;
+            if (width == group_size || q1 == S) {
+                const int64_t dense = count_fetches(q1, width, win_idx, false);
+                contig += dense;
+                gather += count_fetches(q1, width, win_idx, true) - dense;
+            }
+        };
+        charge(use_multi_q_sram ? 3 : 1, st.kv_contig_tokens, st.kv_gather_tokens);
+        charge(use_multi_q_sram ? 2 : 1, st.kv_contig_tokens_int8, st.kv_gather_tokens_int8);
 
         total_msa_slash_pairs += msa_sl_w;
         total_pac_slash_pairs += pac_sl_w;
         total_msa_cyc         += m_cyc_w;
         total_pac_cyc         += p_cyc_w;
         total_win_cyc         += std::max(m_cyc_w, p_cyc_w);
-        total_kv_contig       += kv_contig_w;
-        total_kv_gather       += v_fetch_w + kv_gather_w;
     }
 
     st.silenus_ver_exec_pairs = ver_pairs;
     st.silenus_msa_slash_exec = total_msa_slash_pairs;
     st.silenus_pac_slash_exec = total_pac_slash_pairs;
     st.silenus_total_exec     = ver_pairs + total_msa_slash_pairs + total_pac_slash_pairs;
-    st.kv_contig_tokens       = total_kv_contig;
-    st.kv_gather_tokens       = total_kv_gather;
-    st.kv_tokens_fetched      = total_kv_contig + total_kv_gather;
+    st.kv_tokens_fetched      = st.kv_contig_tokens + st.kv_gather_tokens;
     st.msa_cycles             = total_msa_cyc;
     st.pac_cycles             = total_pac_cyc;
     st.balanced_exec_cycles   = total_win_cyc;

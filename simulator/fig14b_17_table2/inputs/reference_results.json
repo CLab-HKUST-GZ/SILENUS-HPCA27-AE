@@ -13,7 +13,8 @@
       "figure": "fig14b",
       "group": "64K",
       "series": "SALO2(S)",
-      "raw_value": "34.51056084392739"
+      "raw_value": "21.94728510041151",
+      "source": "Archived Llama 64K replay with 13.5% formal attention density"
     },
     {
       "figure": "fig14b",

@@ -50,13 +50,9 @@ void run(const Options& opt) {
         tr.hidden_size != 4096 || tr.intermediate_size != 12288U) {
         throw std::runtime_error("Trace dimensions disagree with the requested model");
     }
-    if (validate_figure_binary(opt.binary, tr, /*verify_v3_ambs_spills=*/true)) {
-        for (auto& head : tr.heads) {
-            if (head.kind == 1) head.ambs_spills_verified = true;
-        }
-    }
+    validate_figure_binary(opt.binary, tr, /*verify_v3_ambs_spills=*/true);
     const auto audit = run_binary_trace_audit(
-        opt.binary, tr.num_layers, tr.num_q_heads, /*enable_hotq=*/true, /*max_seq_len_crop=*/0, /*count_causal_diagonal=*/true);
+        opt.binary, tr.num_layers, tr.num_q_heads, /*enable_tail_q_repl=*/true, /*max_seq_len_crop=*/0, /*count_causal_diagonal=*/true);
     if (!audit.bit_transpose_verified || audit.bs_useful_blocks <= 0 || audit.vs_useful_pairs <= 0) {
         throw std::runtime_error("Binary mask audit failed");
     }

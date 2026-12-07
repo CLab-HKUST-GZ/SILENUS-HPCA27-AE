@@ -112,8 +112,6 @@ SPARSE_BS_LOWMEM_INDEX_GEN = os.environ.get("SPARSE_BS_LOWMEM_INDEX_GEN", "1").l
 # ============================================================================
 # SILENUS Pure Runtime Trace Exporter v3 (Zero Hardware/CRTF Statistical Assumptions)
 # ============================================================================
-AMBS_BUFFER_BYTES = 32 * 1024               # 32 KiB on-chip AMBS candidate buffer (8,192 pairs @ 4B)
-AMBS_CANDIDATE_ENTRY_BYTES = 4              # Bytes per candidate coordinate entry
 Q_CHUNK_TOKENS = 2048                       # 128 16-token Q-blocks = 16 (8x128) Q-subgroups per chunk
 Q_CHUNK_BLOCKS16 = 128                      # 2048 // 16
 SSU_DENSITY_HIST_BINS = 14                  # 14 density bins for V/S 32-row tile load profile
@@ -131,8 +129,7 @@ class SilenusHWTraceExporter:
         each byte encodes Q0..Q7 (8 adjacent 16-token query blocks) interacting with a single
         16-token K-block `(q_subgroup_idx, k_blk_idx, q_mask8)`, matching Sec. VI-D / SSU BZR directly!
         Also supports `--trace_abi_version 2` for legacy K-axis packing compatibility.
-      - Calibrated AMBS Stage-1 preliminary margin bound (`--ambs_prelim_bound_mode calibrated` default)
-        alongside `--ambs_prelim_bound_mode conservative_max`.
+      - AMBS traffic is modeled during replay. The legacy spill slots are reserved.
     """
 
     def __init__(
@@ -141,13 +138,11 @@ class SilenusHWTraceExporter:
         max_samples: int = 1,
         export_group_coords: bool = True,
         trace_abi_version: int = 3,
-        ambs_prelim_bound_mode: str = "calibrated",
     ):
         self.out_dir = out_dir
         self.max_samples = max_samples
         self.export_group_coords = export_group_coords
         self.trace_abi_version = int(trace_abi_version)
-        self.ambs_prelim_bound_mode = ambs_prelim_bound_mode
         self.current_sample_idx = 0
         self.current_seq_len = 0
         self.num_layers = 32
@@ -219,19 +214,12 @@ class SilenusHWTraceExporter:
             "bs_block_size": BS_BLOCK_SIZE,
             "vs_tile_size": 32,
             "q_chunk_tokens": Q_CHUNK_TOKENS,
-            "ambs_buffer_bytes": AMBS_BUFFER_BYTES,
             "export_group_coords": self.export_group_coords,
             "binary_abi_version": self.trace_abi_version,
             "ambs_preliminary_policy": {
-                "mode": self.ambs_prelim_bound_mode,
-                "scan_order": "ascending causal 16-token K blocks, inclusive prefix maximum",
-                "score_bound": (
-                    "calibrated 1.25x row max-mean gap upper bound (zero false drops)"
-                    if self.ambs_prelim_bound_mode == "calibrated"
-                    else "per-row observed max(abs(score))"
-                ),
-                "forced_blocks": "included in candidate count",
-                "spill_bytes": "max(0, candidates * 4 - 32768); dense heads bypass",
+                "mode": "all_causal_candidates",
+                "scope": "upper bound; released inputs do not provide calibrated score bounds",
+                "spill_fields": "Zero-filled legacy ABI slots; replay computes traffic",
             },
             "layer_head_classification": head_map,
         }
@@ -317,60 +305,14 @@ class SilenusHWTraceExporter:
             self._fh = None
 
     @torch.no_grad()
-    def count_bs_preliminary_candidates(self, qk_block, max_qk, bs_margin_triplets):
-        """Replay the paper's preliminary cutoff without storing a score matrix.
-
-        The input config has no offline B_i.  Use the observed row bound
-        B_i=max_j(abs(score_ij)), explicitly identified in the static config.
-        This is a conservative replay bound, not a calibrated spill estimate.
-        Only one head and 128 Q-block rows are processed at a time.
-        """
-        _, n_heads, n_qb, n_kb = qk_block.shape
-        n_chunks = (n_qb + Q_CHUNK_BLOCKS16 - 1) // Q_CHUNK_BLOCKS16
-        counts = np.zeros((n_heads, n_chunks), dtype=np.int64)
-        cols = torch.arange(n_kb, device=qk_block.device).view(1, -1)
-        for h in range(n_heads):
-            base, long, fat = map(float, bs_margin_triplets[h])
-            for c in range(n_chunks):
-                qs = c * Q_CHUNK_BLOCKS16
-                qe = min(n_qb, qs + Q_CHUNK_BLOCKS16)
-                scores = qk_block[0, h, qs:qe]
-                rows = torch.arange(qs, qe, device=scores.device).view(-1, 1)
-                causal = cols <= rows
-                if self.ambs_prelim_bound_mode == "calibrated":
-                    valid_cnt = (rows + 1).float()
-                    row_sum = scores.masked_fill(~causal, 0.0).sum(dim=-1, keepdim=True)
-                    row_mean = row_sum / valid_cnt
-                    f_gap = (max_qk[0, h, qs:qe] - row_mean).clamp(min=0.0)
-                    prelim_margin = base + long * valid_cnt.log() + fat * (1.25 * f_gap)
-                    del row_sum, row_mean, f_gap
-                else:
-                    row_min = scores.masked_fill(~causal, float("inf")).amin(dim=-1, keepdim=True)
-                    bound = torch.maximum(max_qk[0, h, qs:qe].abs(), row_min.abs())
-                    prelim_margin = base + long * (rows + 1).float().log() + 2.0 * fat * bound
-                    del row_min, bound
-                prefix, prefix_indices = torch.cummax(scores, dim=-1)
-                del prefix_indices
-                keep = (prefix - scores) <= prelim_margin
-                keep.logical_or_(cols < min(BS_FORCE_FIRST_COL_BLOCKS, n_kb))
-                keep.logical_or_(cols >= torch.clamp(rows - (BS_FORCE_LAST_COL_BLOCKS - 1), min=0))
-                keep.logical_or_(rows >= max(0, n_qb - BS_FORCE_LAST_ROWS))
-                keep.logical_and_(causal)
-                counts[h, c] = int(keep.sum().item())
-                del scores, prelim_margin, prefix, keep, causal
-        return counts
-
-    @torch.no_grad()
     def record_bs_heads(
         self,
         layer_idx: int,
         bs_heads: list,
-        bs_margin_triplets: list,
         dynamic_keep_mask: torch.Tensor,
         seq_len: int,
-        preliminary_candidates: np.ndarray,
     ):
-        """GPU-reduced extraction of BS 8x128 masks, unique KV reuse, popcount hist & 32KiB AMBS spills."""
+        """Extract grouped Block masks, unique KV reuse, and popcount histograms."""
         if not self.should_capture() or len(bs_heads) == 0:
             return
 
@@ -461,7 +403,8 @@ class SilenusHWTraceExporter:
             total_active_blocks = int(r_cnt.sum())
             raw_density = float(total_active_blocks) / float(total_causal_blocks)
 
-            chunk_spills = np.zeros(num_chunks, dtype=np.uint32)
+            # Preserve the binary and compact trace layouts for existing replay readers.
+            reserved_spills = np.zeros(num_chunks, dtype=np.uint32)
             chunk_raw_blks = np.zeros(num_chunks, dtype=np.int64)
             chunk_uniq_kv = np.zeros(num_chunks, dtype=np.int64)
 
@@ -475,21 +418,11 @@ class SilenusHWTraceExporter:
                 sge = min(len(sg_uniq), sgs + 16)
                 chunk_uniq_kv[ch] = int(sg_uniq[sgs:sge].sum())
 
-                # Preliminary cutoff candidate overflow against 32 KiB (8,192 pairs @ 4B) AMBS SRAM buffer
-                if raw_density >= 0.999:
-                    spill_b = 0
-                else:
-                    surviving_pairs = int(preliminary_candidates[idx, ch])
-                    spill_b = max(0, surviving_pairs * AMBS_CANDIDATE_ENTRY_BYTES - AMBS_BUFFER_BYTES)
-                chunk_spills[ch] = spill_b
-
-            total_spill = int(chunk_spills.sum())
-
             if self.current_sample_idx == 0:
                 self._compact_records[(layer_idx, head_id)] = {
                     "kind": "bs",
                     "raw_density": raw_density,
-                    "chunk_spill_bytes": chunk_spills.tolist(),
+                    "chunk_spill_bytes": reserved_spills.tolist(),
                     "chunk_raw_blocks": chunk_raw_blks.tolist(),
                     "chunk_unique_kv_blocks": chunk_uniq_kv.tolist(),
                 }
@@ -513,13 +446,13 @@ class SilenusHWTraceExporter:
                 num_chunks,
                 n_valid_groups,
                 total_active_blocks,
-                total_spill,
+                0,  # Reserved total AMBS spill bytes
                 9,
             )
             payload = (
                 bs_meta
                 + pop_hist.tobytes()
-                + chunk_spills.tobytes()
+                + reserved_spills.tobytes()
                 + q_arr.tobytes()
                 + kg_arr.tobytes()
                 + m8_arr.tobytes()
@@ -2036,10 +1969,6 @@ def batched_sparse_prefill(
             )
             dynamic_keep_mask = (max_qk - qk_block) <= dynamic_margin
             dynamic_keep_mask &= causal_mask_bc
-            if HW_TRACE_EXPORTER is not None and HW_TRACE_EXPORTER.should_capture():
-                preliminary_candidates = HW_TRACE_EXPORTER.count_bs_preliminary_candidates(
-                    qk_block, max_qk, bs_margin_triplets,
-                )
             del max_qk, spread_qk, dynamic_margin, triplets_t
 
             first_cols = col_idx_b < min(BS_FORCE_FIRST_COL_BLOCKS, actual_block_num)
@@ -2056,12 +1985,9 @@ def batched_sparse_prefill(
                 HW_TRACE_EXPORTER.record_bs_heads(
                     layer_idx=layer_idx,
                     bs_heads=bs_heads,
-                    bs_margin_triplets=bs_margin_triplets,
                     dynamic_keep_mask=dynamic_keep_mask,
                     seq_len=seq_L,
-                    preliminary_candidates=preliminary_candidates,
                 )
-                del preliminary_candidates
 
         with timer.record("10. BS: Index Gen (GPU)"):
             # --- Index generation (GPU-only, no CPU sync) ---
@@ -2613,8 +2539,6 @@ def main():
                         help="If set, omit per-group coordinate arrays in .bin and export histograms/chunks only")
     parser.add_argument("--trace_abi_version", type=int, choices=(2, 3), default=3,
                         help="Binary SLNS ABI version: 3 = native Q-axis 8-bit masks (default), 2 = legacy K-axis")
-    parser.add_argument("--ambs_prelim_bound_mode", choices=("calibrated", "conservative_max"), default="calibrated",
-                        help="AMBS Stage-1 preliminary margin bound mode (default: calibrated)")
     args = parser.parse_args()
 
     # Set timer globals before any model work
@@ -2666,7 +2590,6 @@ def main():
                 max_samples=args.hw_trace_samples,
                 export_group_coords=(not args.hw_trace_summary_only),
                 trace_abi_version=args.trace_abi_version,
-                ambs_prelim_bound_mode=args.ambs_prelim_bound_mode,
             )
             HW_TRACE_EXPORTER.configure_model(
                 num_layers=num_layers,

@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-ALIGNED_LENGTHS = {4096: 4096, 65536: 65408, 131072: 130560}
+ALIGNED_LENGTHS = {4096: 4096, 131072: 130560}
 
 def load_ruler_sample(tokenizer, bucket, row_index, jsonl_path, native_4k=True, exact_length=None):
     path = Path(jsonl_path)

@@ -15,11 +15,9 @@
   "ambs_buffer_bytes": 32768,
   "export_group_coords": true,
   "ambs_preliminary_policy": {
-    "scan_order": "ascending causal 16-token K blocks, inclusive prefix maximum",
-    "score_bound": "per-row observed max(abs(score)); no offline bound supplied",
-    "margin": "base + long * log(valid_blocks) + 2 * fat * score_bound",
-    "forced_blocks": "included in candidate count",
-    "spill_bytes": "max(0, candidates * 4 - 32768); dense heads bypass"
+    "mode": "all_causal_candidates",
+    "scope": "Hardware replay spill upper bound using the configured workspace and 6-byte records",
+    "archived_spill_counters": "Retained for trace integrity checks on supported ABIs"
   },
   "layer_head_classification": {
     "0": {
@@ -6230,5 +6228,12 @@
         "use_scheme_b": false
       }
     }
+  },
+  "archived_ambs_counter_policy": {
+    "scan_order": "ascending causal 16-token K blocks, inclusive prefix maximum",
+    "score_bound": "per-row observed max(abs(score)); no offline bound supplied",
+    "margin": "base + long * log(valid_blocks) + 2 * fat * score_bound",
+    "forced_blocks": "included in candidate count",
+    "spill_bytes": "max(0, candidates * 4 - 32768); dense heads bypass"
   }
 }

@@ -48,10 +48,8 @@ int main(int argc, char** argv) {
         if (tr.seq_len != 131072 || tr.num_q_heads != 32 || tr.head_dim != 128 ||
             tr.num_layers != (model == "llama" ? 32U : 40U))
             throw std::runtime_error("Expected native PG-19 128K trace");
-        if (model == "glm" && validate_figure_binary(argv[3],tr,true)) {
-            for (auto& head : tr.heads) if (head.kind == 1) head.ambs_spills_verified = true;
-        }
-        const auto audit = run_binary_trace_audit(argv[3],tr.num_layers,tr.num_q_heads,true);
+        validate_figure_binary(argv[3], tr, true);
+        const auto audit = run_binary_trace_audit(argv[3],tr.num_layers,tr.num_q_heads,/*enable_tail_q_repl=*/true);
         if (!audit.bit_transpose_verified || audit.bs_useful_blocks <= 0 || audit.vs_useful_pairs <= 0)
             throw std::runtime_error("128K binary mask audit failed");
         const auto core = SILENUSCoreSpec::make_16b();
@@ -69,7 +67,7 @@ int main(int argc, char** argv) {
         if (model == "glm") return 0;
 
         const auto half = tr.crop_prefix(65536U);
-        const auto half_audit = run_binary_trace_audit(argv[3],tr.num_layers,tr.num_q_heads,true,half.seq_len);
+        const auto half_audit = run_binary_trace_audit(argv[3],tr.num_layers,tr.num_q_heads,/*enable_tail_q_repl=*/true,half.seq_len);
         const auto half_sparse = simulate_silenus_model(core,crtf,gpu,half,ExecPolicy::Sparse,&half_audit);
         const auto int8_sparse = simulate_silenus_model(core_int8,crtf,gpu,tr,ExecPolicy::Sparse,&audit);
         prediction("Llama 64K", predict(half,half_sparse));

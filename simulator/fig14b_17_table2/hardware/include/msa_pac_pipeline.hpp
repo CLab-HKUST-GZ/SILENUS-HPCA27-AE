@@ -77,8 +77,8 @@ struct HeadExecResult {
     double   vs_silenus_pairs         = 0.0;
 };
 
-// External merge-sort traffic for causal Top-p selection (Fig. 17).
-inline double compute_conventional_block_pred_bytes(
+// Post-mask stages of a standalone Top-p pipeline (Sec. V-B).
+inline double compute_causal_topp_bytes(
     int64_t  num_bs_heads,
     double   avg_bs_density,
     uint32_t seq_len,
@@ -93,12 +93,8 @@ inline double compute_conventional_block_pred_bytes(
     const int64_t rec_bytes = ((4 + idx_bytes + 3) / 4) * 4; // 4-byte aligned sort record (8B)
     const int64_t sram_per_elem = 2 * rec_bytes;             // Ping-pong merge sort buffer (16B)
     const int64_t tile_cap = std::max<int64_t>(1, sram_bytes / sram_per_elem);
-    const int64_t blk_idx_bits = std::max<int64_t>(1, static_cast<int64_t>(std::ceil(std::log2(std::max<int64_t>(2, nb)))));
-
     int64_t merge_weighted_elems = 0;
-    int64_t out_indices = 0;
     for (int64_t r = 1; r <= nb; ++r) {
-        out_indices += (9 * r + 9) / 10; // Top-p = 0.9 worst-case output
         if (r > tile_cap) {
             int64_t runs = (r + tile_cap - 1) / tile_cap;
             int64_t passes = 0;
@@ -108,20 +104,15 @@ inline double compute_conventional_block_pred_bytes(
         }
     }
 
-    // Base block score generation + Version-A non-fused softmax + external Top-p merge sort
-    const double base_ambs_bytes = num_bs_heads * (
-        2.0 * nb * head_dim * 2.0 +
-        2.0 * valid_scores * 4.0 +
-        2.0 * avg_bs_density * valid_scores * (blk_idx_bits / 8.0)
-    );
-    const double block_map_rw = num_bs_heads * 2.0 * static_cast<double>(nb) * nb * 4.0;
-    const double topp_non_fused = num_bs_heads * (
-        2.0 * valid_scores * 4.0 +
-        2.0 * merge_weighted_elems * rec_bytes +
-        out_indices * static_cast<double>(idx_bytes) +
-        (nb + 1) * 4.0
-    );
-    return base_ambs_bytes + block_map_rw + topp_non_fused;
+    // The mask's causal FP32 logits are written once and read by softmax.
+    // The FP32 probabilities are written once and read by Top-p.
+    const double causal_logits_rw = 2.0 * valid_scores * 4.0;
+    const double probabilities_rw = 2.0 * valid_scores * 4.0;
+    const double merge_rw = 2.0 * merge_weighted_elems * rec_bytes;
+    // One CSR handoff uses a common measured output density for both selectors.
+    const double selection_rw = 2.0 * (avg_bs_density * valid_scores * idx_bytes + (nb + 1) * 4.0);
+    return num_bs_heads * (2.0 * nb * head_dim * 2.0 + causal_logits_rw +
+                           probabilities_rw + merge_rw + selection_rw);
 }
 
 // External full-sort traffic for standalone Top-k selection (Fig. 17).
@@ -147,6 +138,11 @@ inline double compute_standalone_topk_nonfused_bytes(
     return mat_w + in_r + sort_sp + out_idx_w;
 }
 
+// One write and one read of a 6-byte (index, score) entry for every V/S candidate.
+inline double crtf_fallback_transfer_bytes(double seq_len) {
+    return 2.0 * 2.0 * seq_len * 6.0;
+}
+
 inline PredictionAblationMetrics compute_prediction_ablation(
     int64_t  num_bs_heads,
     double   avg_bs_density,
@@ -163,14 +159,19 @@ inline PredictionAblationMetrics compute_prediction_ablation(
     const double S = static_cast<double>(seq_len);
     const int64_t nb = (seq_len + 15U) / 16U;
     const double causal_b = static_cast<double>(nb) * (nb + 1) * 0.5;
-    const int64_t blk_idx_bits = std::max<int64_t>(1, static_cast<int64_t>(std::ceil(std::log2(std::max<int64_t>(2, nb)))));
+    const int64_t blk_idx_bytes = (nb <= 65536) ? 2 : 4;
 
-    // 1. Block Heads: Conventional Top-p vs SILENUS AMBS (32 KiB SRAM)
-    const double base_blk_bytes = compute_conventional_block_pred_bytes(
+    // Standalone AMBS reads a materialized score matrix. The co-design path
+    // streams scores directly and counts only its candidate-buffer overflow.
+    const double causal_topp_bytes = compute_causal_topp_bytes(
         num_bs_heads, avg_bs_density, seq_len, 16, 128, sort_sram_bytes);
+    // A separate GEMM writes the unmasked square FP32 logits. The causal
+    // masking stage reads them before emitting the compact causal logits.
+    const double dense_score_rw = num_bs_heads * 2.0 * nb * nb * 4.0;
+    const double base_blk_bytes = causal_topp_bytes + dense_score_rw;
     const double ambs_qk_mean_r  = num_bs_heads * 2.0 * nb * 128.0 * 2.0;
     const double ambs_score_rw   = num_bs_heads * 2.0 * causal_b * 4.0;
-    const double ambs_sel_idx_rw = num_bs_heads * 2.0 * avg_bs_density * causal_b * (blk_idx_bits / 8.0);
+    const double ambs_sel_idx_rw = num_bs_heads * 2.0 * (avg_bs_density * causal_b * blk_idx_bytes + (nb + 1) * 4.0);
     const double ambs_bytes      = ambs_qk_mean_r + ambs_score_rw + ambs_sel_idx_rw;
 
     m.block_baseline_topp_gb = base_blk_bytes / 1e9;
@@ -183,15 +184,17 @@ inline PredictionAblationMetrics compute_prediction_ablation(
     const double vs_sum_rw      = num_vs_heads * 2.0 * S * 4.0;
     const double vs_max_idx_rw  = num_vs_heads * 2.0 * S * (39.0 / 8.0);
     const double vs_lists_rw    = num_vs_heads * 4.0 * avg_vs_density * S * (vs_idx_bits / 8.0);
-    const double crtf_bytes     = vs_sum_rw + vs_max_idx_rw + vs_lists_rw;
+    const double common_vs_bytes = vs_sum_rw + vs_max_idx_rw + vs_lists_rw;
+    const double crtf_bytes = common_vs_bytes + num_vs_heads * crtf.full_fallback_rate *
+                                              crtf_fallback_transfer_bytes(S);
 
     const uint32_t topk_40 = (seq_len * 2U + 4U) / 5U;
     const double two_fullsort  = num_vs_heads * 2.0 * compute_standalone_topk_nonfused_bytes(seq_len, topk_40, sort_sram_bytes);
     const double two_vec_w     = num_vs_heads * 2.0 * S * 4.0;
-    const double sc_only_bytes = crtf_bytes + two_fullsort + two_vec_w;
-    const double two_128q_rw   = num_vs_heads * 4.0 * 128.0 * S * 4.0;
+    const double sc_only_bytes = common_vs_bytes + two_fullsort + two_vec_w;
+    // The two-pass reference materializes FP32 scores and probabilities.
+    const double two_128q_rw   = num_vs_heads * 2.0 * 2.0 * std::min(128.0, S) * S * 4.0;
     const double vs_base_bytes = sc_only_bytes + two_128q_rw;
-    (void)crtf;
 
     m.vs_baseline_2pass_gb   = vs_base_bytes / 1e9;
     m.vs_plus_sc_gb          = sc_only_bytes / 1e9;
@@ -246,8 +249,8 @@ inline HeadExecResult simulate_dense_head(
     const double comp_cycles = static_cast<double>(causal_tiles) * 256.0 * msa_dim_tiles;
     const double q_bytes  = static_cast<double>(seq_len) * head_dim * elem_bytes;
     const double kv_bytes = static_cast<double>(causal_tiles) * 128.0 * 2.0 * head_dim * elem_bytes;
-    const double o_bytes  = static_cast<double>(seq_len) * head_dim * 2.0 * 2.0;
-    const double mem_cycles = (q_bytes + kv_bytes + o_bytes) / spec.hbm_bw_gbps;
+    const double o_bytes  = static_cast<double>(seq_len) * head_dim * 2.0;
+    const double mem_cycles = (q_bytes + kv_bytes + o_bytes) / (spec.hbm_bw_gbps * spec.hbm_contig_eff);
 
     r.dense_attn_cycles = std::max(comp_cycles, mem_cycles);
     r.attn_only_cycles  = r.dense_attn_cycles;
@@ -303,14 +306,12 @@ inline HeadExecResult simulate_bs_head(
     double hbm_spill_contention_cyc = 0.0;
     double spill_bytes = 0.0;
 
-    const bool is_legacy_unpruned_v2_spill =
-        (!crec.ambs_spills_verified && crec.chunk_spill_bytes.size() >= 2 &&
-         crec.chunk_spill_bytes[0] == 256 &&
-         crec.chunk_spill_bytes[1] == 65792);
+    const auto cached_fetches = exact_ssu == nullptr ? 0 : spec.is_int8
+        ? exact_ssu->kv_sram_cached_blocks_int8 : exact_ssu->kv_sram_cached_blocks;
     const double sram_kv_reuse_ratio =
-        (exact_ssu != nullptr && exact_ssu->kv_sram_cached_blocks > 0 && exact_ssu->useful_blocks > 0 &&
+        (cached_fetches > 0 && exact_ssu->useful_blocks > 0 &&
          B == 16U && std::abs(density_scale - 1.0) < 1e-6)
-        ? std::min(1.0, static_cast<double>(exact_ssu->kv_sram_cached_blocks) /
+        ? std::min(1.0, static_cast<double>(cached_fetches) /
                         std::max(1.0, static_cast<double>(exact_ssu->useful_blocks) / 8.0))
         : 1.0;
 
@@ -335,23 +336,18 @@ inline HeadExecResult simulate_bs_head(
         const double coarse_macs_c = causal_chunk_cb * head_dim;
         msa_coarse_score_cycles += coarse_macs_c / spec.msa_macs_per_cycle();
 
-        // 2. Finite 32 KiB MSS preliminary AMBS buffer spill/replay & HBM bandwidth contention (Sec. VII-D):
-        //    Prefer the exported AMBS candidate overflow counts when available.
-        double spill_bytes_c = 0.0;
-        if (!is_legacy_unpruned_v2_spill && c < crec.chunk_spill_bytes.size() &&
-            B == 16U && std::abs(density_scale - 1.0) < 1e-6) {
-            spill_bytes_c = static_cast<double>(crec.chunk_spill_bytes[c]) * 1.5 * 2.0; // 4B->6B entry * (write + replay)
-        } else {
-            const double cap_pairs = spec.pred_sram_bytes / 6.0;
-            const double prelim_pairs = raw_b * 1.38;
-            spill_bytes_c = std::max(0.0, prelim_pairs - cap_pairs) * 6.0 * 2.0;
-        }
-        hbm_spill_contention_cyc += spill_bytes_c / spec.hbm_bw_gbps;
+        // The published trace does not encode an offline score bound.
+        // Model the conservative all-candidate path at the native record width.
+        // Final mask selection is unchanged.
+        const double spill_bytes_c = 2.0 * std::max(
+            0.0, causal_chunk_cb * 6.0 - spec.pred_sram_bytes);
+        hbm_spill_contention_cyc += spill_bytes_c / (spec.hbm_bw_gbps * spec.hbm_contig_eff);
         spill_bytes += spill_bytes_c;
 
         // 3. Group-level PAC Mode 5 final AMBS filtering + SSU BZR scheduling (overlaps with MSA FA;
         //    spill HBM write/replay contention is already accounted in hbm_spill_contention_cyc above)
-        const double pac_ssu_grp = (causal_chunk_cb / groups_in_chunk) / spec.pac_scores_cyc;
+        const double pac_ssu_grp = (causal_chunk_cb / groups_in_chunk) /
+                                   std::min(spec.pac_filter_cyc, spec.ssu_items_cyc);
 
         // 4. Formal sparse attention on MSA + on-chip SRAM-cached selected K/V HBM transfers
         const double comp_chunk = raw_b * slot_step_mult * (static_cast<double>(B * B) / 64.0) * msa_dim_tiles
@@ -362,7 +358,7 @@ inline HeadExecResult simulate_bs_head(
             : (raw_b / 8.0) * sram_kv_reuse_ratio * B;
         const double kv_chunk_b = sel_kv_tok * 2.0 * head_dim * elem_bytes;
         const double o_chunk_b  = static_cast<double>(q_blks_in_chunk * B) * head_dim * 2.0;
-        const double mem_chunk  = (q_chunk_b + kv_chunk_b + o_chunk_b) / spec.hbm_bw_gbps;
+        const double mem_chunk  = (q_chunk_b + kv_chunk_b + o_chunk_b) / (spec.hbm_bw_gbps * spec.hbm_contig_eff);
         const double attn_per_grp = std::max(comp_chunk, mem_chunk) / groups_in_chunk;
 
         for (uint32_t g = 0; g < groups_in_chunk; ++g) {
@@ -396,9 +392,8 @@ inline HeadExecResult simulate_bs_head(
     }
     const double sel_kv_tokens = chunk_kv_fetches
         ? std::accumulate(chunk_kv_fetches->begin(), chunk_kv_fetches->end(), 0.0) * B
-        : (exact_ssu != nullptr && exact_ssu->kv_sram_cached_blocks > 0 &&
-                                  B == 16U && std::abs(density_scale - 1.0) < 1e-6)
-        ? (static_cast<double>(exact_ssu->kv_sram_cached_blocks) * 16.0)
+        : (cached_fetches > 0 && B == 16U && std::abs(density_scale - 1.0) < 1e-6)
+        ? (static_cast<double>(cached_fetches) * 16.0)
         : (eff_dens * tile_causal_sum);
     // On-chip 278/139 KiB MSS accumulates (m, l, O) across all K-blocks per Q-subgroup and
     // writes the final BF16 output O once to HBM (consistent with o_chunk_b in line 343).
@@ -427,6 +422,7 @@ inline HeadExecResult simulate_vs_head(
     const CompactHeadRecord& crec,
     uint32_t seq_len,
     uint32_t head_dim,
+    uint32_t hidden_size,
     const VSHeadSchedStats* exact_vs = nullptr,
     double candidate_scale = 1.0
 ) {
@@ -465,13 +461,15 @@ inline HeadExecResult simulate_vs_head(
     const double exec_dens = std::clamp(exec_pairs / std::max(1.0, causal_pairs), eff_dens, 1.0);
 
     // Native V/S K/V HBM transfers across 128-row Q windows:
-    //  - 128-wide dense slash bands stream contiguous K/V tokens at 1.0 HBM burst efficiency;
-    //  - Scattered vertical columns & sparse singletons sustain ~0.85 gather burst efficiency.
+    // Dense slash bands stream contiguous K/V tokens. Vertical and sparse
+    // slash requests use scattered K/V gathers.
     double kv_contig_tok = 0.0;
     double kv_gather_tok = 0.0;
-    if (exact_vs != nullptr && exact_vs->kv_tokens_fetched > 0) {
-        kv_contig_tok = static_cast<double>(exact_vs->kv_contig_tokens) * candidate_scale;
-        kv_gather_tok = static_cast<double>(exact_vs->kv_gather_tokens) * candidate_scale;
+    if (exact_vs != nullptr) {
+        kv_contig_tok = (spec.is_int8 ? exact_vs->kv_contig_tokens_int8
+                                     : exact_vs->kv_contig_tokens) * candidate_scale;
+        kv_gather_tok = (spec.is_int8 ? exact_vs->kv_gather_tokens_int8
+                                     : exact_vs->kv_gather_tokens) * candidate_scale;
     } else {
         const double tot_kv = exec_dens * causal_pairs / 128.0;
         kv_contig_tok = tot_kv * 0.65;
@@ -481,9 +479,9 @@ inline HeadExecResult simulate_vs_head(
     const double kv_gather_bytes = kv_gather_tok * 2.0 * head_dim * elem_bytes;
     const double q_bytes  = S * head_dim * elem_bytes;
     const double o_bytes  = S * head_dim * 2.0;
-    const double gather_burst_eff = 0.85;
-    const double mem_cyc  = (q_bytes + o_bytes + kv_contig_bytes) / spec.hbm_bw_gbps
-                          + kv_gather_bytes / (spec.hbm_bw_gbps * gather_burst_eff);
+    const double mem_cyc = (q_bytes + o_bytes + kv_contig_bytes) /
+                           (spec.hbm_bw_gbps * spec.hbm_contig_eff)
+                         + kv_gather_bytes / (spec.hbm_bw_gbps * spec.hbm_gather_eff);
 
     // Include Fig. 9 Stage-1 exact last-128 Q full-attention + S&C reduction pass on MSA (prior to V/S execution)
     const double stage1_lastq_msa_cyc = (std::min<double>(S, static_cast<double>(spec.q_subgroup_rows)) * S * head_dim * 2.0)
@@ -492,28 +490,22 @@ inline HeadExecResult simulate_vs_head(
     const double attn_cyc = std::max(compute_cyc, mem_cyc) + stage1_lastq_msa_cyc;
     r.attn_only_cycles = attn_cyc;
 
-    // V/S Prediction & CRTF finite 32 KiB buffer latency model (Sec. VI-B & VII-D):
-    // Normal CRTF case (99.1%): avg 488.3 candidates * 6B = 2.93 KB << 32 KiB -> hidden behind Rem_Q proj!
-    const double pair_bytes = 6.0;
-    const double normal_crtf_cyc = 2.0 * (crtf.avg_boundary_cands / spec.ssu_items_cyc + crtf.pac_chain_len);
-    const double rem_q_proj_hide = ((S - std::min<double>(S, static_cast<double>(spec.q_subgroup_rows))) * head_dim * head_dim)
-                                 / (spec.msa_macs_per_cycle() * 32.0);
+    const double normal_crtf_cyc = 2.0 * (crtf.avg_boundary_cands / spec.pac_topk_rate + crtf.pac_chain_len);
+    // The projection of one Q head uses the full hidden vector as input.
+    const double remaining_q = S - std::min<double>(S, spec.q_subgroup_rows);
+    const double rem_q_proj_hide = remaining_q * hidden_size * head_dim / spec.msa_macs_per_cycle();
     double normal_exposed = std::max(0.0, normal_crtf_cyc - rem_q_proj_hide);
     if (crec.use_scheme_b == 0) {
         normal_exposed += (static_cast<double>(spec.q_subgroup_rows) * S * head_dim) / spec.msa_macs_per_cycle();
     }
 
-    // Worst-case CRTF full fallback (0.9% rate; Sec. VII-D stress test @ 32 KiB SRAM):
-    // Reloads all Vertical & Slash S&C score-index vectors from HBM, stalls V/S schedule issue,
-    // contends with formal HBM fetches across Q-windows, and runs multi-pass 3,500-candidate narrowing!
-    const double max_cand_passes = std::ceil(std::log(crtf.max_boundary_cands / crtf.pac_chain_len) /
-                                             std::log(0.75 * crtf.ssu_buckets)) + 1.0;
-    const double full_reload_bytes = 2.0 * (2.0 * S * pair_bytes); // V + S write & reload
-    const double fb_mem_stall_cyc  = full_reload_bytes / (spec.hbm_pred_bw_bpc * 0.132); // HBM bank/row conflict stall
-    const double fb_pipe_stall_cyc = 2.0 * (S / (spec.pac_scores_cyc * 0.5) +
-                                            max_cand_passes * (crtf.max_boundary_cands / spec.ssu_items_cyc))
-                                   + attn_cyc * 0.020; // Schedule-wait pipeline bubble across 128-row windows
-    const double worst_fb_exposed  = fb_mem_stall_cyc + fb_pipe_stall_cyc;
+    // Serialize fallback transfers of V/S score-index records and exact selection.
+    const double full_reload_bytes = crtf_fallback_transfer_bytes(S);
+    const double fb_mem_stall_cyc = full_reload_bytes / (spec.hbm_pred_bw_bpc * spec.hbm_fallback_eff);
+    const double passes = std::ceil(crtf.max_boundary_cands / crtf.pac_chain_len);
+    const double select_cyc = passes * (crtf.max_boundary_cands / spec.pac_topk_rate + crtf.pac_chain_len);
+    const double fb_pipe_stall_cyc = 2.0 * (S / spec.pac_topk_rate + select_cyc);
+    const double worst_fb_exposed = fb_mem_stall_cyc + fb_pipe_stall_cyc;
 
     r.worst_fallback_exp_cyc = worst_fb_exposed;
     r.exposed_pred_cycles    = (1.0 - crtf.full_fallback_rate) * normal_exposed
@@ -535,7 +527,7 @@ inline HeadExecResult simulate_vs_head(
                        + S * head_dim * 2.0;
 
     // Charge bytes from the same contiguous and gather fetches used by the cycle model.
-    r.trace_pred_hbm_bytes = r.pred_hbm_bytes;
+    r.trace_pred_hbm_bytes = r.pred_hbm_bytes + crtf.full_fallback_rate * full_reload_bytes;
     r.trace_formal_hbm_bytes = q_bytes + o_bytes + kv_contig_bytes + kv_gather_bytes;
     return r;
 }

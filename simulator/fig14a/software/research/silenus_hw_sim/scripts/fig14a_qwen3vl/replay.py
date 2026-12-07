@@ -61,9 +61,9 @@ def combine_trace(folder, s):
     header_meta["model"] = "Qwen3-VL-8B-Instruct"
     header_meta["input_token_sha256"] = read(folder / "input.json")["token_sha256"]
     header_meta["legacy_heads"] = (
-        "Four coarse-block profile heads use native 64-token masks with the 16-token scheduler. "
-        "Their selected entries give an AMBS lower bound."
+        "Four coarse-block profile heads use native 64-token masks expanded for the 16-token scheduler."
     )
+    header_meta["vs_row_stats_layout"] = "omitted"
     header_meta["vs_row_histogram"] = "Exact V/S indices drive scheduling and traffic. Optional kernel-row diagnostics were omitted."
     write(folder / "hw.json", header_meta)
     return txt, out_bin

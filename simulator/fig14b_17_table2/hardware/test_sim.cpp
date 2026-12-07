@@ -11,7 +11,7 @@
 //   Test 1 : BZR 256-entry lookup table (`popcount >= 6` dense rule, edge-zero
 //            tie-breaking, and complementary R6 + L2 single-step pairing).
 //   Test 2 : 8-group wave-pipelined MSA 1-cycle bypass, same-side half-array
-//            remapping (`<< 4` / `>> 4`), and two-pass Hot-Q replication.
+//            remapping (`<< 4` / `>> 4`), and two-pass Tail-Q-Repl replication.
 //   Test 3 : Exact O(|V| log |S|) V/S set-algebraic pair deduplication against
 //            a brute-force 2D causal mask.
 //   Test 4 : SSU `[s_0, s_0 + 128)` slash-span scanner and 14-bucket dynamic
@@ -208,28 +208,30 @@ static void test_msa_wave_pipelined_bypass() {
     //    G2..G7 have 128 active blocks (2048 QK cyc), while L2 bypasses G0..G1 in 2 cycles without extra stall beyond 2048+drain!
     for (int k = 0; k < 64; ++k)   qmasks[16 * 128 + k] = 0b11111111; // Dense
     for (int k = 64; k < 128; ++k) qmasks[16 * 128 + k] = 0b11111100; // L2
-    const auto st2 = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_hotq=*/false);
+    const auto st2 = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_tail_q_repl=*/false);
     assert(st2.msa_wave_qk_cycles >= 128 * 16);
     assert(st2.msa_wave_qk_cycles < 136 * 16); // Saturates G2..G7 at ~100% without extra lockstep bubble!
 
-    // 3) Paper Sec. VI-D same-side half-array remapping (>> 4) WITH Hot-Q disabled:
+    // 3) Paper Sec. VI-D same-side half-array remapping (>> 4):
     //    64 unpaired L6 masks (0b11000000, 2 blocks on G6..G7) remap every 2nd L6 onto idle G2..G3 -> ~32*16 + drain (<< 64*16)!
     std::fill(qmasks.begin(), qmasks.end(), 0);
     for (int k = 0; k < 64; ++k) qmasks[16 * 128 + k] = 0b11000000; // 64 unpaired L6
-    const auto st3 = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_hotq=*/false);
+    const auto st3 = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_tail_q_repl=*/false);
     assert(st3.msa_wave_qk_cycles < 40 * 16); // Half-array remapping cuts 64*16=1024 cyc in half!
 
-    // 4) Layer 2 Hot-Q pairwise static Q-replication on skewed staircase load (e.g. 64x L1 + 64x L3):
-    //    G0 is completely idle (0 blks), G1..G2 have 64 blks, G3..G7 have 128 blks -> Hot-Q replicates hot groups into cold G0..G2!
+    // Tail-Q-Repl can rebalance a skewed tail without changing its useful work.
     std::fill(qmasks.begin(), qmasks.end(), 0);
-    for (int k = 0; k < 64; ++k)   qmasks[16 * 128 + k] = 0b11111110; // L1 (G1..G7)
-    for (int k = 64; k < 128; ++k) qmasks[16 * 128 + k] = 0b11111000; // L3 (G3..G7)
-    const auto st4_no_hq = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_hotq=*/false);
-    const auto st4_hq    = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_hotq=*/true);
-    assert(st4_hq.msa_wave_qk_cycles < st4_no_hq.msa_wave_qk_cycles);
+    for (int k = 0; k < 64; ++k) qmasks[16 * 128 + k] = 0b11111110;
+    for (int k = 64; k < 128; ++k) qmasks[16 * 128 + k] = 0b11111000;
+    const auto fixed = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_tail_q_repl=*/false);
+    const auto tail = schedule_block_head_qmasks(qmasks.data(), 17 * 8, 128, /*enable_tail_q_repl=*/true);
+    assert(tail.useful_blocks == fixed.useful_blocks);
+    assert(tail.silenus_exec_blocks == fixed.silenus_exec_blocks);
+    assert(tail.msa_wave_qk_cycles < fixed.msa_wave_qk_cycles);
+    std::cout << "[PASS] Tail-Q-Repl timing and useful-work invariance\n";
 
-    std::cout << "[PASS] 8-group wave-pipelined MSA, Half-Array (" << st3.msa_wave_qk_cycles
-              << " cyc), & Hot-Q (" << st4_no_hq.msa_wave_qk_cycles << " -> " << st4_hq.msa_wave_qk_cycles << " cyc) verified\n";
+    std::cout << "[PASS] 8-group wave-pipelined MSA and fixed half-array remapping ("
+              << st3.msa_wave_qk_cycles << " cycles)\n";
 }
 
 static void test_sram_residency_and_causal_crop() {
@@ -243,7 +245,7 @@ static void test_sram_residency_and_causal_crop() {
         const uint32_t shared_k = (qs / 3U) * 8U;
         if (shared_k < num_kb) qmasks[qs * num_kb + shared_k] = 0xFF;
     }
-    const auto st = schedule_block_head_qmasks(qmasks.data(), num_qb, num_kb, /*enable_hotq=*/true);
+    const auto st = schedule_block_head_qmasks(qmasks.data(), num_qb, num_kb);
     assert(st.kv_sram_cached_blocks > 0);
     assert(st.kv_sram_cached_blocks < st.unique_kv_blocks / 2);
 
@@ -273,13 +275,72 @@ static void test_sram_residency_and_causal_crop() {
               << " -> " << st.kv_sram_cached_blocks << " blks) & exact causal 64K crop verified\n";
 }
 
+static void test_vs_kv_fetch_geometry() {
+    // Only the last 20 queries can reach d=140, touching K positions 0..19.
+    // Vertical 0 is reused within a window; vertical 150 is visible only in the second.
+    const int32_t v[] = {0, 150};
+    const int32_t slash[] = {140, 140};
+    const auto sparse = schedule_vs_head_indices(160, v, 2, slash, 2);
+    assert(sparse.silenus_pac_slash_exec > 0);
+    assert(sparse.kv_tokens_fetched == 22);
+    assert(sparse.kv_contig_tokens_int8 + sparse.kv_gather_tokens_int8 == 22);
+
+    // One wide MSA band from a lone diagonal may touch many distinct K tokens.
+    const int32_t wide[] = {128};
+    const auto dense_band = schedule_vs_head_indices(256, nullptr, 0, wide, 1);
+    assert(dense_band.silenus_msa_slash_exec > 0);
+    assert(dense_band.kv_contig_tokens == 128);
+    assert(dense_band.kv_gather_tokens == 0);
+    // Three- and two-window residency must charge the moving band at each
+    // group boundary. The final partial window needs its own causal clipping.
+    constexpr uint32_t length = 16386;
+    std::vector<int32_t> offsets(128);
+    for (int32_t d = 0; d < 128; ++d) offsets[d] = d;
+    const auto grouped = schedule_vs_head_indices(length, nullptr, 0, offsets.data(), offsets.size());
+    const uint32_t windows = (length + 127) / 128;
+    assert(grouped.kv_contig_tokens == length + ((windows + 2) / 3 - 1) * 127);
+    assert(grouped.kv_contig_tokens_int8 == length + ((windows + 1) / 2 - 1) * 127);
+    std::cout << "[PASS] V/S K-axis interval union, vertical overlap and partial windows\n";
+}
+
+static void test_sram_layout() {
+    for (const auto& spec : {SILENUSCoreSpec::make_16b(), SILENUSCoreSpec::make_int8()}) {
+        const uint32_t elem_bytes = spec.is_int8 ? 1 : 2;
+        const uint32_t rows = spec.q_subgroup_rows * (spec.is_int8 ? 2 : 3);
+        const uint32_t q_and_o = rows * 128 * (elem_bytes + 2);
+        const uint32_t row_stats = rows * 8;
+        const uint32_t sink = 2 * 64 * 128 * elem_bytes;
+        const uint32_t ping_pong = 2 * 2 * spec.block_size * 128 * elem_bytes;
+        assert(q_and_o + row_stats + sink + ping_pong + spec.pred_sram_bytes <= spec.total_sram_kb * 1024);
+    }
+    std::cout << "[PASS] BF16 and INT8 residency with BF16 output accumulators\n";
+}
+
+static void test_topp_materialization_traffic() {
+    // Four 16-token blocks give sixteen dense and ten causal FP32 scores.
+    // Three selected indices use 2 B each and the five row offsets use 4 B each.
+    const auto m = compute_prediction_ablation(1, 0.3, 0, 0.0, 64,
+                                               CRTFStatsSpec{}, 0.0, 0.0, 0.0);
+    const double pooled_qk = 2 * 4 * 128 * 2;
+    const double dense_rw = 2 * 16 * 4;
+    const double causal_rw = 2 * 10 * 4;
+    const double selected_rw = 2 * (3 * 2 + 5 * 4);
+    assert(std::abs(m.block_baseline_topp_gb * 1e9 -
+                    (pooled_qk + dense_rw + 2 * causal_rw + selected_rw)) < 1e-6);
+    assert(std::abs(m.block_silenus_ambs_gb * 1e9 - (pooled_qk + causal_rw + selected_rw)) < 1e-6);
+    std::cout << "[PASS] Standalone Top-p traffic at explicit tensor boundaries\n";
+}
+
 int main() {
     test_bzr_paper_examples();
     test_msa_wave_pipelined_bypass();
     test_vs_set_algebra_vs_bruteforce();
+    test_vs_kv_fetch_geometry();
     test_vs_ssu_14bucket_span_and_threshold();
     test_v2_to_v3_bit_transpose();
     test_sram_residency_and_causal_crop();
+    test_sram_layout();
+    test_topp_materialization_traffic();
     std::cout << "All unit tests passed!\n";
     return 0;
 }

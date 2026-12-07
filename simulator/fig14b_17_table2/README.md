@@ -54,7 +54,7 @@ decoding phase is outside the hardware speedup calculation.
 | `run.sh` | Run the experiment through the shared root launcher |
 | `jobs/gpu.sh`, `jobs/worker.sh` | Fixed workload dispatch and export merge |
 | `software/export_native.py`, `collect_1m.py` | SLNS export and GLM long-context statistics |
-| `software/qwen35/capture.py`, `software/research/` | Qwen3.5 full-attention capture and reusable baseline and sparse code |
+| `software/qwen35/capture.py`, `software/research/` | Qwen3.5 full-attention capture and sparse export code |
 | `hardware/architecture.cpp`, `table2_qwen35.cpp`, `test_sim.cpp` | Figure and table simulators and deterministic tests |
 | `inputs/text/`, `inputs/config/` | Text, exact token prefixes and input metadata |
 | `inputs/reference_results.json` | Saved final baseline results and normalization denominators |

@@ -83,6 +83,11 @@ bash accuracy/run.sh table2 --model qwen35 --method hybrid --limit 1
 
 ## 4. Expected Results
 
+Accuracy and perplexity use the paper's reference values. The simulator
+speedups and figure previews below come from replaying the bundled traces.
+The simulator reuses the saved PADE, SALO2, SOFA and SPSA comparator results
+where they appear. Table II speedups use prefill attention kernel cycles.
+
 ### Table I: Downstream Accuracy (%) and Perplexity
 
 #### Llama-3.1-8B
@@ -134,9 +139,9 @@ bash accuracy/run.sh table2 --model qwen35 --method hybrid --limit 1
 
 | Model | Sparse Acc. (%) | Sparse Speedup (Sim / Paper) | Hybrid Acc. (%) | Hybrid Speedup (Sim / Paper) | Dense Acc. (%) |
 |---|---:|---:|---:|---:|---:|
-| Llama-3.1-8B | 52 | 5.40x / 5.26x | 66 | 3.00x / 2.71x | 64 |
-| GLM-4-9B-Chat-1M | 73 | 3.78x / 3.34x | 80 | 2.76x / 2.41x | 80 |
-| Qwen3.5-0.8B | 90 | 7.06x / 7.04x | 94 | 2.40x / 2.33x | 99 |
+| Llama-3.1-8B | 52 | 5.36x / 5.26x | 66 | 2.98x / 2.71x | 64 |
+| GLM-4-9B-Chat-1M | 73 | 3.77x / 3.34x | 80 | 2.75x / 2.41x | 80 |
+| Qwen3.5-0.8B | 90 | 6.75x / 7.04x | 94 | 2.37x / 2.33x | 99 |
 
 ### Figures 14(a)–18(b)
 

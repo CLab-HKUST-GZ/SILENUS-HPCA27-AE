@@ -48,7 +48,6 @@ def _compat_get_device_properties(device=None):
 torch.cuda.get_device_properties = _compat_get_device_properties
 
 import density_wiki as base_wiki
-import density_ruler as base_ruler128k
 
 
 SIM_ROOT = SPARSE_ATTN_ROOT / "silenus_hw_sim"
@@ -58,11 +57,6 @@ RULER_BUCKETS = {
     4096: {
         "jsonl": Path(__import__("os").environ.get("AE_PACKAGE", ".")) / "inputs/text/4096.json",
         "aligned_seq_len": 3840,
-        "xattn_thresh": 0.90,
-    },
-    65536: {
-        "jsonl": Path(__import__("os").environ.get("AE_PACKAGE", ".")) / "inputs/text/65536.json",
-        "aligned_seq_len": 65280,
         "xattn_thresh": 0.90,
     },
     131072: {
@@ -107,14 +101,13 @@ def main() -> None:
     parser.add_argument("--model-path", default=DEFAULT_MODEL)
     parser.add_argument("--out-json", default=str(SIM_ROOT / "results" / "ruler_1sample_sparsity_summary.json"))
     parser.add_argument("--buckets", type=int, nargs="+", default=[4096, 131072],
-                        choices=[4096, 65536, 131072])
+                        choices=tuple(RULER_BUCKETS))
     args = parser.parse_args()
 
     t_start = time.monotonic()
     out_path = Path(args.out_json)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    sparse_cfg = json.loads(Path(base_wiki.SPARSE_CONFIGS["llama"]).read_text())
     minf_profiles = json.loads(Path(base_wiki.MINFERENCE_CONFIGS["llama"]).read_text())
 
     print(f"[1-Sample Sparsity] Loading {args.model_path} ...", flush=True)
@@ -149,16 +142,11 @@ def main() -> None:
         meta["token_sha256"] = sha256(sample_ids.numpy().astype("<i8", copy=False).tobytes()).hexdigest()
         print(f"\n=== [Bucket {bucket} | aligned_seq_len={sl} | sample_id={meta['sample_id']}] ===", flush=True)
 
-        # Build dummy args namespace for base_wiki.DensityCollector (prism, minference, xattention, ours)
         dc_args = argparse.Namespace(
-            methods=["prism", "minference", "xattention", "ours"],
             head_chunk=1,
             xattention_threshold=bspec["xattn_thresh"],
-            flexprefill_gamma=0.95,
-            ours_vs_density_source="actual",
         )
-        base_ruler128k.install_baseline_overrides(dc_args)
-        collector = base_wiki.DensityCollector(dc_args, "llama", sparse_cfg, minf_profiles, len(layers) - 1)
+        collector = base_wiki.DensityCollector(dc_args, minf_profiles, len(layers) - 1)
 
         handles = [layer.self_attn.register_forward_pre_hook(collector.hook(i), with_kwargs=True)
                    for i, layer in enumerate(layers)]
@@ -174,19 +162,17 @@ def main() -> None:
         torch.cuda.synchronize()
         elapsed_b = time.monotonic() - t_b
 
-        # Summarize collector methods (prism, minference, xattention, ours)
+        # Summarize collector methods
         col_sum = base_wiki.summarize(collector.records)
         bucket_entry = {
             "sample_meta": meta,
             "seq_len": sl,
             "elapsed_sec": elapsed_b,
             "densities_pct": {
-                "SILENUS_attn_only": col_sum["ours"]["weighted_density"] * 100.0,
                 "MInference_attn_only": col_sum["minference"]["weighted_density"] * 100.0,
                 "XAttention_attn_only": col_sum["xattention"]["weighted_density"] * 100.0,
                 "PRISM_attn_only": col_sum["prism"]["weighted_density"] * 100.0,
             },
-
             "xattention_measurement": {
                 "threshold": bspec["xattn_thresh"], "sample_id": meta["sample_id"],
                 "seq_len": sl, "token_sha256": meta["token_sha256"],

@@ -1,10 +1,10 @@
-"""Reference BF16 sparse-prediction MAC counts for Figure 14(a)."""
+"""Estimate BF16 prediction MACs and global tensor traffic for Figure 14(a)."""
 import json
 from collections import Counter
 from hashlib import sha256
 
 
-def minference_prediction_macs(research, model, bucket, seq_len, layers, heads, head_dim, baselines):
+def minference_profile_counts(research, model, bucket, layers, heads, baselines):
     if model == "qwen":
         profile_path = research / "outputs" / f"minf-{bucket}.json"
         settings = baselines.get("baseline_settings", {})
@@ -26,37 +26,59 @@ def minference_prediction_macs(research, model, bucket, seq_len, layers, heads, 
     unknown = kinds.keys() - {"vertical_and_slash", "block_sparse", "stream_llm"}
     if unknown:
         raise ValueError(f"Unknown MInference predictor patterns: {sorted(unknown)}")
-    if kinds["block_sparse"] and seq_len % 64:
-        raise ValueError("MInference block-sparse predictor requires a sequence aligned to 64 tokens")
-
-    vertical_slash = kinds["vertical_and_slash"] * min(64, seq_len) * seq_len
-    block_sparse = kinds["block_sparse"] * (seq_len // 64) ** 2
-    return (vertical_slash + block_sparse) * head_dim
+    return kinds
 
 
-def baseline_prediction_pct(research, model, bucket, seq_len, hardware, baselines):
+def baseline_prediction(research, model, bucket, seq_len, hardware, baselines):
     layers = hardware["num_layers"]
     heads = hardware["num_q_heads"]
     head_dim = hardware["head_dim"]
     total_heads = layers * heads
     dense_macs = total_heads * seq_len * (seq_len + 1) * head_dim
 
-    stride, chunk = 16, 2048
-    chunks = (seq_len + chunk - 1) // chunk
-    # The reference text runs skip future Triton tiles. The video runs compute
-    # the full padded score matrix with the PyTorch fallback.
-    score_tiles = chunks**2 if model == "qwen" else chunks * (chunks + 1) // 2
-    xattention_macs = total_heads * score_tiles * (chunk // stride)**2 * (head_dim * stride)
+    kinds = minference_profile_counts(research, model, bucket, layers, heads, baselines)
+    if kinds["block_sparse"] and seq_len % 64:
+        raise ValueError("MInference block scores require 64-token-aligned input")
+    last_q = min(64, seq_len)
+    vb_scores = last_q * seq_len
+    mb = seq_len // 64
+    minference_macs = (kinds["vertical_and_slash"] * vb_scores +
+                       kinds["block_sparse"] * mb**2) * head_dim
 
-    prism_block = 128
-    blocks = (seq_len + prism_block - 1) // prism_block
-    # Both sweeps score the 96-channel band padded to 128 and the 64-channel band.
+    stride, chunk, block = 16, 2048, 128
+    chunks = (seq_len + chunk - 1) // chunk
+    # Text skips future Triton tiles. The video path uses the padded fallback.
+    score_tiles = chunks**2 if model == "qwen" else chunks * (chunks + 1) // 2
+    x_scores = score_tiles * (chunk // stride)**2
+    xattention_macs = total_heads * x_scores * (head_dim * stride)
+
+    blocks = (seq_len + block - 1) // block
+    # Both PRISM sweeps pad the 96-channel band to 128 for the MAC count.
     prism_macs = total_heads * 2 * blocks**2 * (128 + 64)
-    minference_macs = minference_prediction_macs(
-        research, model, bucket, seq_len, layers, heads, head_dim, baselines
+
+    # One read at each consumer and one write at each producer. These are
+    # tensor-traffic estimates before GPU cache effects and kernel workspace.
+    # MInference produces BF16 logits, FP32 probabilities, and two score vectors.
+    vs_bytes = 2 * (last_q + seq_len) * head_dim + (2 * 2 + 2 * 4) * vb_scores + 2 * 2 * seq_len * 4
+    bs_bytes = 2 * (2 * seq_len + 4 * mb) * head_dim + 2 * mb**2 * 2
+    minference_bytes = kinds["vertical_and_slash"] * vs_bytes + kinds["block_sparse"] * bs_bytes
+
+    # XAttention writes the stride-16 score grid and the 128-token block scores.
+    # In the PyTorch fallback softmax also materializes a same-shape result.
+    padded = chunks * chunk
+    x_score_passes = 4 if model == "qwen" else 2
+    xattention_bytes = total_heads * (
+        2 * 2 * padded * head_dim + 2 * x_score_passes * x_scores +
+        (2 * 2 + 1) * (chunks * chunk // block)**2
     )
-    return {
-        "MInference": 100 * minference_macs / dense_macs,
-        "XAttention": 100 * xattention_macs / dense_macs,
-        "PRISM": 100 * prism_macs / dense_macs,
-    }
+
+    # PRISM pools Q and K into 128-token sketches before dual-band softmax.
+    # The fused score kernel writes two FP32 probability grids for block selection.
+    prism_bytes = total_heads * (
+        2 * (seq_len + 2 * blocks) * head_dim * 2 + 2 * 2 * blocks**2 * 4 + blocks**2
+    )
+
+    macs = {"MInference": minference_macs, "XAttention": xattention_macs, "PRISM": prism_macs}
+    traffic = {"MInference": minference_bytes, "XAttention": xattention_bytes, "PRISM": prism_bytes}
+    return ({name: 100 * count / dense_macs for name, count in macs.items()},
+            {name: count / 1e9 for name, count in traffic.items()})

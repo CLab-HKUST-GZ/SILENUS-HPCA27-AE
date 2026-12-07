@@ -297,7 +297,6 @@ struct CompactHeadRecord {
     std::vector<int64_t> chunk_spill_bytes;
     std::vector<int64_t> chunk_raw_blocks;
     std::vector<int64_t> chunk_unique_kv_blocks;
-    bool ambs_spills_verified = false;
 
     // VS fields
     uint32_t k_v = 0;

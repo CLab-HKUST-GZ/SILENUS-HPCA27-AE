@@ -49,7 +49,6 @@ def export():
         local_files_only=True, device_map="auto", trust_remote_code=True, attn_implementation="flash_attention_2").eval()
     recorder = module.SilenusHWTraceExporter(
         out_dir=str(args.output), max_samples=1, export_group_coords=True, trace_abi_version=3,
-        ambs_prelim_bound_mode="calibrated",
     )
     if args.model == "llama":
         module.patch_llama_for_sparse_inference(model, str(args.config), starting_layer=0)

@@ -16,7 +16,7 @@ constexpr uint32_t msa_dim_tiles = head_dim / 128;
 constexpr uint32_t block_size = 16;
 constexpr uint32_t chunk_blocks = 128;
 constexpr uint32_t sink_blocks = 4;
-constexpr uint32_t entry_bytes = 4;
+constexpr uint32_t candidate_record_bytes = 6;
 constexpr uint32_t candidate_buffer_bytes = 32U * 1024U;
 
 template <typename T>
@@ -49,7 +49,6 @@ Replay replay_head(const SILENUSCoreSpec& core, const HeadMask& mask, uint32_t l
     record.head_id = head;
     record.kv_head = head / 4;
     record.kind = 1;
-    record.ambs_spills_verified = true;
     record.chunk_raw_blocks.resize(chunks);
     record.chunk_unique_kv_blocks.resize(chunks);
     record.chunk_spill_bytes.resize(chunks);
@@ -98,14 +97,14 @@ Replay replay_head(const SILENUSCoreSpec& core, const HeadMask& mask, uint32_t l
         const uint32_t begin = c * chunk_blocks;
         const uint32_t end = std::min(begin + chunk_blocks, blocks);
         const uint32_t causal = (end - begin) * (begin + end + 1) / 2;
-        const uint32_t candidates = mask.preliminary[c];
-        if (candidates > causal) throw std::runtime_error("Preliminary mask exceeds causal bound");
-        const uint32_t bytes = candidates * entry_bytes;
+        if (mask.preliminary[c] > causal) throw std::runtime_error("Preliminary mask exceeds causal bound");
+        const uint32_t candidates = causal;
+        const uint32_t bytes = candidates * candidate_record_bytes;
         if (bytes > candidate_buffer_bytes) record.chunk_spill_bytes[c] = bytes - candidate_buffer_bytes;
         out.preliminary += candidates;
         out.spill += record.chunk_spill_bytes[c];
     }
-    auto schedule = schedule_block_head_qmasks(mask.grouped.data(), blocks, blocks, /*enable_hotq=*/true);
+    auto schedule = schedule_block_head_qmasks(mask.grouped.data(), blocks, blocks, /*enable_tail_q_repl=*/true);
     if (schedule.useful_blocks != out.kept) throw std::runtime_error("Scheduler changed mask count");
     out.head = simulate_bs_head(core, record, seq, head_dim, &schedule, 1.0, block_size,
                                msa_dim_tiles, &kv_fetches);
@@ -165,7 +164,7 @@ int main(int argc, char** argv) {
         }
         std::cout << std::setprecision(17)
                   << "layer,head,kv_head,formal_cycles,exposed_prediction_cycles,kernel_cycles,"
-                     "kept_blocks,preliminary_candidates,spill_bytes_at_4B,kv_fetch_blocks\n";
+                     "kept_blocks,preliminary_candidates,spill_bytes_at_6B,kv_fetch_blocks\n";
         for (uint32_t h = 0; h < head_count; ++h) print_row(layer, h, results[h]);
         return 0;
     } catch (const std::exception& error) {

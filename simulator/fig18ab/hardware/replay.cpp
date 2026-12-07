@@ -91,7 +91,7 @@ using Row = std::array<int64_t, 8>;
 Row replay_head(const Head& head, uint32_t seq, uint32_t blocks) {
     if (!head.block.empty()) {
         const auto archive = archive_block(head.block, blocks);
-        const auto sim = silenus::schedule_block_head_qmasks(head.block.data(), blocks, blocks, /*enable_hotq=*/true);
+        const auto sim = silenus::schedule_block_head_qmasks(head.block.data(), blocks, blocks, /*enable_tail_q_repl=*/true);
         if (archive.useful != sim.useful_blocks) throw std::runtime_error("Block useful count mismatch");
         return {sim.useful_blocks, archive.naive, archive.zcc, archive.bzr, sim.naive_128_blocks,
                 sim.zcc_blocks, sim.silenus_exec_blocks,

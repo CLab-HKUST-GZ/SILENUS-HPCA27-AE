@@ -4,7 +4,6 @@ import fcntl
 from hashlib import sha256
 import importlib.util
 import json
-import math
 import os
 from pathlib import Path
 import struct
@@ -68,29 +67,12 @@ def sample(tokenizer, limit):
     }
 
 
-def prelim_counts(adapter, q, k, triplet, blocks, block_size):
-    """Replay calibrated AMBS prefix selection with Qwen's own forced blocks."""
-    q_mean = q.reshape(blocks, block_size, -1).float().mean(1)
-    k_mean = k.reshape(blocks, block_size, -1).float().mean(1)
-    base, long, fat = triplet
-    counts = []
-    for start in range(0, blocks, CHUNK):
-        end = min(start + CHUNK, blocks)
-        rows = torch.arange(start, end, device=q.device)[:, None]
-        cols = torch.arange(end, device=q.device)[None, :]
-        causal = cols <= rows
-        scores = (q_mean[start:end] @ k_mean[:end].T) / math.sqrt(q.shape[-1])
-        scores = scores.masked_fill(~causal, float("-inf"))
-        valid = (rows + 1).float()
-        mean = scores.masked_fill(~causal, 0.0).sum(-1, keepdim=True) / valid
-        gap = (scores.amax(-1, keepdim=True) - mean).clamp_min(0.0)
-        margin = base + long * valid.log() + fat * (1.25 * gap)
-        keep = (scores.cummax(-1).values - scores) <= margin
-        keep |= cols < adapter.FORCE_FIRST_BLOCKS
-        keep |= cols >= (rows - (adapter.FORCE_LAST_BLOCKS - 1)).clamp_min(0)
-        keep |= rows >= blocks - adapter.FORCE_LAST_ROWS
-        counts.append((keep & causal).sum())
-    return torch.stack(counts).cpu().numpy().astype("<u4", copy=False)
+def prelim_counts(blocks):
+    """Return the causal upper bound on candidates for each chunk."""
+    start = np.arange(0, blocks, CHUNK, dtype=np.int64)
+    stop = np.minimum(start + CHUNK, blocks)
+    return ((stop - start) * (start + stop + 1) // 2).astype("<u4")
+
 
 def cpu_sparse_attention(q, k, v, indices, counts, output, block_size):
     """Propagate the original selected blocks through BF16 CPU SDPA."""
@@ -138,9 +120,7 @@ class CaptureKernel:
                 for head in range(heads):
                     counts = row_counts[0, head].cpu().numpy().astype("<u4", copy=False)
                     counts.tofile(stream)
-                    prelim = prelim_counts(self.adapter, q[0, head], k[0, head], self.triplets[head],
-                                           blocks, self.block_size)
-                    prelim.tofile(stream)
+                    prelim_counts(blocks).tofile(stream)
                     for start in range(0, blocks, CHUNK):
                         stop = min(blocks, start + CHUNK)
                         width = int(counts[start:stop].max())

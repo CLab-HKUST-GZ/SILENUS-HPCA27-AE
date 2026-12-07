@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from plot import FIG14_GROUPS, FIG14_METHODS, save_plot
-from prediction import baseline_prediction_pct
+from prediction import baseline_prediction
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = ROOT / "inputs/archived"
@@ -97,7 +97,7 @@ def replay(job, archived):
         fixed = {name: row for (workload, name), row in frozen.items() if workload == group}
         if measured.keys() & fixed.keys() or measured.keys() | fixed.keys() != set(FIG14_METHODS):
             raise ValueError(f"Missing measured methods: {group}")
-        prediction_pct = baseline_prediction_pct(
+        prediction_pct, prediction_gb = baseline_prediction(
             ROOT / "software/research", model, bucket, length, read(folder / "hw.json"), base
         )
         prediction_pct["SILENUS"] = float(measured["SILENUS"]["silenus_prediction_pct"])
@@ -111,10 +111,12 @@ def replay(job, archived):
                 cb, hb = reference["normalized_compute"], reference["normalized_hbm"]
                 compute, hbm = reference["compute_pct"], reference["hbm_gb"]
                 precision, source = reference["precision"], "frozen_baseline_result"
-                formal, prediction = "", ""
+                formal, prediction, pred_hbm = "", "", ""
             else:
                 row = measured[name]
-                compute, hbm = compute_pct[name], float(row["hbm_gb"])
+                pred_hbm = prediction_gb.get(name, "")
+                compute = compute_pct[name]
+                hbm = float(row["hbm_gb"]) + prediction_gb.get(name, 0.0)
                 precision = row["precision"]
                 formal, prediction = row["raw_compute_pct"], prediction_pct.get(name, 0.0)
                 source = "archived_trace" if archived else "fresh_exports"
@@ -126,7 +128,8 @@ def replay(job, archived):
             data.append(dict(group=group, sample_id=sample, seq_len=length, token_sha256=token_hash,
                              method=name, precision=precision, compute_pct=compute,
                              compute_pct_before_prediction_addition=formal, added_prediction_pct=prediction,
-                             hbm_gb=hbm, normalized_compute=cb, normalized_hbm=hb,
+                             hbm_gb=hbm, estimated_baseline_prediction_gb=pred_hbm,
+                             normalized_compute=cb, normalized_hbm=hb,
                              xattention_threshold=XT_THRESHOLD if name == "XAttention" else "",
                              source=source))
     with (job / "fig14a_results.csv").open("w", newline="") as stream:

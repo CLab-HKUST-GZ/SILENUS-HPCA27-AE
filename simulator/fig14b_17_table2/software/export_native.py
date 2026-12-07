@@ -47,11 +47,9 @@ def export():
     validator = load_module("ae_native_validate", root / "check_trace.py")
     model = AutoModelForCausalLM.from_pretrained(name, torch_dtype=torch.bfloat16,
         local_files_only=True, device_map="auto", trust_remote_code=True, attn_implementation="flash_attention_2").eval()
-    conservative = args.model == "llama"
     recorder = module.SilenusHWTraceExporter(
         out_dir=str(args.output), max_samples=1, export_group_coords=True,
-        trace_abi_version=2 if conservative else 3,
-        ambs_prelim_bound_mode="conservative_max" if conservative else "calibrated",
+        trace_abi_version=3,
     )
     if args.model == "llama":
         module.patch_llama_for_sparse_inference(model, str(args.config), starting_layer=0)
