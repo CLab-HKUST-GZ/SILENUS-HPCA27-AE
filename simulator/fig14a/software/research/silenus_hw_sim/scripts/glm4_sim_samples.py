@@ -1,7 +1,8 @@
 """Shared GLM prompt samples for SILENUS and baseline measurements."""
 import hashlib
-import json
 from pathlib import Path
+
+from trace_io import read_ruler_rows
 
 ALIGNED_LENGTHS = {4096: 4096, 131072: 130560}
 
@@ -9,13 +10,11 @@ def load_ruler_sample(tokenizer, bucket, row_index, jsonl_path, native_4k=True, 
     path = Path(jsonl_path)
     if row_index < 0:
         raise ValueError("prompt row index must be nonnegative")
-    with path.open(encoding="utf-8") as stream:
-        for index, line in enumerate(stream):
-            if index == row_index:
-                row = json.loads(line)
-                break
-        else:
-            raise ValueError(f"{path} has no row {row_index}")
+    for index, row in enumerate(read_ruler_rows(path)):
+        if index == row_index:
+            break
+    else:
+        raise ValueError(f"{path} has no row {row_index}")
     text = row.get("question") or (row.get("input", "") + row.get("prompt_suffix", ""))
     ids = tokenizer(text, return_tensors="pt").input_ids
     tokenized = ids.shape[1]

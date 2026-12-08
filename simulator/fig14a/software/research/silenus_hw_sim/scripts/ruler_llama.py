@@ -48,6 +48,7 @@ def _compat_get_device_properties(device=None):
 torch.cuda.get_device_properties = _compat_get_device_properties
 
 import density_wiki as base_wiki
+from trace_io import read_ruler_rows
 
 
 SIM_ROOT = SPARSE_ATTN_ROOT / "silenus_hw_sim"
@@ -71,20 +72,18 @@ RULER_BUCKETS = {
 # aligned length) from the bundled prompt file.
 def load_1sample_ids(tokenizer, jsonl_path: Path, aligned_seq_len: int) -> tuple[torch.Tensor, dict]:
     best = None
-    with jsonl_path.open("r", encoding="utf-8") as f:
-        for row_idx, line in enumerate(f):
-            row = json.loads(line)
-            ids = tokenizer(row["question"], return_tensors="pt").input_ids
-            tok_len = int(ids.shape[1])
-            if tok_len >= aligned_seq_len:
-                return ids[:, :aligned_seq_len].contiguous(), {
-                    "row_index": row_idx,
-                    "sample_id": row["sample_id"],
-                    "tokenized_length": tok_len,
-                    "aligned_seq_len": aligned_seq_len,
-                }
-            if best is None or tok_len > best[0]:
-                best = (tok_len, row_idx, ids, row)
+    for row_idx, row in enumerate(read_ruler_rows(jsonl_path)):
+        ids = tokenizer(row["question"], return_tensors="pt").input_ids
+        tok_len = int(ids.shape[1])
+        if tok_len >= aligned_seq_len:
+            return ids[:, :aligned_seq_len].contiguous(), {
+                "row_index": row_idx,
+                "sample_id": row["sample_id"],
+                "tokenized_length": tok_len,
+                "aligned_seq_len": aligned_seq_len,
+            }
+        if best is None or tok_len > best[0]:
+            best = (tok_len, row_idx, ids, row)
     assert best is not None
     tok_len, row_idx, ids, row = best
     usable = (tok_len // 128) * 128
