@@ -119,7 +119,7 @@ struct SILENUSCoreSpec {
         s.pred_sram_bytes = 16 * 1024;
         s.area_msa_mm2    = 6.165;
         s.area_pac_mm2    = 0.069;
-        s.area_sfu_mm2    = 0.542;
+        s.area_sfu_mm2    = 0.547;
         s.area_sram_mm2   = 0.289;
         s.area_others_mm2 = 0.026;
         s.power_msa_w     = 4.237;
