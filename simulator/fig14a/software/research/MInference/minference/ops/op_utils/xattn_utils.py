@@ -5,6 +5,7 @@ import torch
 import torch.distributed as dist
 import triton
 import triton.language as tl
+from xattention_backend import xattention_gemm_stages
 
 LN2 = 1 / 1.4426950408889634
 def create_causal_mask(batch_size, head_num, block_size, block_num, divide_block_num):
@@ -588,6 +589,7 @@ def flat_group_gemm_fuse_reshape(query_states, key_states, stride, chunk_start, 
         BLOCK_M,
         BLOCK_N,
         is_causal,
+        num_stages=xattention_gemm_stages(query_states.device),
     )
 
     return output

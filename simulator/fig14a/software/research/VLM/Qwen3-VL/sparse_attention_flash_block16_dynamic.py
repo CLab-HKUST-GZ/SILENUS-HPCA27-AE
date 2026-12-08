@@ -71,14 +71,6 @@ def _remap_head_config(layer_sparse_config, original_head_ids):
 
 
 
-output_dir = f"{__import__('os').environ['AE_VENDOR']}/VLM/Qwen3-VL/cfg"
-os.makedirs(output_dir, exist_ok=True)
-
-qk_output_dir = os.path.join(output_dir, "qk")
-os.makedirs(qk_output_dir, exist_ok=True)
-
-
-
 def _load_mmminference_layer_config(attn_forward_config, layer_idx):
     #print(f"Loading MMM Inference config for layer {layer_idx}...")
     cached = attn_forward_config.get("_cached_mmminference_config", None)

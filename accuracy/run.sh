@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd -- "$(dirname -- "$0")" && pwd)"
+source "$root/../simulator/gpu_env.sh"
 export PYTHONNOUSERSITE=1
 env_root="${AE_ENV_DIR:-$root/../simulator/.env}"
 gpu="${PYTHON_GPU:-$env_root/gpu/bin/python}"

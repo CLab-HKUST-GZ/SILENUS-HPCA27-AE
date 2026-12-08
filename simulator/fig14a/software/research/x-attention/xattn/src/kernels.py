@@ -1,6 +1,7 @@
 import torch, math
 import triton
 import triton.language as tl
+from xattention_backend import xattention_gemm_stages
 
 @triton.jit
 def softmax_fuse_block_sum_kernel_causal(
@@ -358,6 +359,7 @@ def flat_group_gemm_fuse_reshape(query_states, key_states, stride, chunk_start, 
         BLOCK_M,
         BLOCK_N,
         is_causal,
+        num_stages=xattention_gemm_stages(query_states.device),
     )
 
     return output

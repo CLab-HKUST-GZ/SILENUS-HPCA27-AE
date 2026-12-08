@@ -69,6 +69,7 @@ def options(task, model, method, length=None, vs_score_mode="scheme_b"):
 def setup_runtime(config):
     if not RESEARCH.is_dir():
         raise FileNotFoundError(f"Shared runtime is missing at {RESEARCH}. Keep accuracy and simulator together.")
+    os.environ["AE_VENDOR"] = str(RESEARCH)
     for path in (RESEARCH, RESEARCH / "MInference", RESEARCH / "prism",
                  RESEARCH / "prism" / "Block-Sparse-Attention",
                  RESEARCH / "x-attention", ROOT / "baseline"):
@@ -141,10 +142,10 @@ def patch_text(model, key, method, config, task):
                 from prism_glm import _patch_chatglm_attention_with_prism as patch
             patch(model)
         elif key == "glm":
-            from glm4_prism_prefill import patch_chatglm_for_prism
+            from prism_glm_prefill import patch_chatglm_for_prism
             patch_chatglm_for_prism(model)
         elif task == "ppl":
-            from prism_blocksize_llama import patch_llama_model_with_prism
+            from prism_llama_ppl import patch_llama_model_with_prism
             patch_llama_model_with_prism(model, block_size=128, patch_mlp=True)
         else:
             from prism.prism import prism_attention_forward

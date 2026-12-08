@@ -31,7 +31,7 @@ cd SILENUS-HPCA27-AE
 docker pull ghcr.io/guojy18/silenus-hpca2027:ae
 mkdir -p .cache/hf
 
-docker run --rm -it --gpus all --ipc=host \
+docker run --rm -it --gpus 1 --ipc=host \
   --user "$(id -u):$(id -g)" -e HOME=/cache -e HF_HOME=/cache/hf \
   --mount "type=bind,source=$PWD,target=/artifact" \
   --mount "type=bind,source=$PWD/.cache,target=/cache" \

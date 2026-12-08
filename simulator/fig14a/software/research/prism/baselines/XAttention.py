@@ -10,7 +10,7 @@ except ImportError:
 
 import triton
 import triton.language as tl
-from xattention_backend import xattention_backend
+from xattention_backend import xattention_backend, xattention_gemm_stages
 
 STAT_COLLECTOR = StatCollector.from_env(method_name="xattn")
 
@@ -379,6 +379,7 @@ def flat_group_gemm_fuse_reshape(query_states, key_states, stride, chunk_start, 
         BLOCK_M,
         BLOCK_N,
         is_causal,
+        num_stages=xattention_gemm_stages(query_states.device),
     )
 
     return output

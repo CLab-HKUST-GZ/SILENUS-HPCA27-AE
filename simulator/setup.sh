@@ -135,8 +135,10 @@ install_gpu() {
             "$gpu" -m pip install --no-build-isolation --no-deps \
             'git+https://github.com/mit-han-lab/Block-Sparse-Attention.git@49d6c39e4dc0303442cda3bb758b3925d4399c49'
     fi
+    # The bundled MInference converter covers Ampere and Ada. Build a native
+    # converter for newer GPUs or when a source build is explicitly requested.
     if [[ "${AE_BUILD_MINFERENCE:-0}" == 1 ]] || "$gpu" -c \
-        'import torch; sysarch = torch.cuda.get_device_capability()[0] if torch.cuda.is_available() else 8; raise SystemExit(sysarch == 8)'; then
+        'import torch; needs_build = torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 9; raise SystemExit(0 if needs_build else 1)'; then
         if ! "$gpu" -c 'from importlib.metadata import distribution; distribution("minference")' 2>/dev/null &&
            ! install_cached_wheel minference; then
             need_nvcc MInference

@@ -9,6 +9,7 @@ Run all commands below from the **artifact root directory** (the directory conta
 ## 1. Environment Setup
 
 Complete the shared Docker or Conda installation in the [root `README.md`](../README.md#2-shared-environment-setup) and verify it with `bash setup.sh check`. Use an **80 GB GPU** (e.g., A100/A800) for 128K evaluations.
+The launcher uses the first visible GPU. Set `CUDA_VISIBLE_DEVICES` to select a different GPU in a multi-GPU environment.
 
 ---
 
@@ -118,7 +119,7 @@ Measured for single model-method runs with local checkpoints and cached datasets
 | `methods.py`, `cfg/` | Model patching logic, sparse head configurations, and INT8 calibration scales. |
 | `llama_bf16.py`, `llama_int8.py`, `glm_bf16.py`, `glm_int8.py` | SILENUS BF16 and INT8 sparse prefill implementations for Llama and GLM. |
 | `vs_score.py`, `lowbit_runtime_quant.py` | Stream-and-Correct / CRTF V/S scoring and runtime INT8 quantization helpers. |
-| `baseline/` | Adapters for open-source baselines (MInference, XAttention, PRISM). |
+| `baseline/` | Adapters for MInference, XAttention and PRISM, and the Qwen3-VL SILENUS INT8 implementation. |
 | `paper_results.json` | Published Table I reference scores for non-redistributed baselines (SALO2, SOFA, PADE). |
 | `table2.py` | Table II Dense/Sparse/Hybrid policies and Qwen3.5 evaluation runner. |
 | `ruler_eval.py`, `data/ruler/` | RULER v1ns prompt loader, generation wrapper, and exact/partial match scorer. |
