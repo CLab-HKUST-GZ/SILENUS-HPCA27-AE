@@ -1,7 +1,6 @@
 from xattn.src.utils import *
 import torch
 import math
-import os
 import torch.nn.functional as F
 from xattn.src.kernels import (
     flat_group_gemm,
@@ -9,6 +8,7 @@ from xattn.src.kernels import (
     flat_group_gemm_fuse_reshape,
 )
 from block_sparse_attn import block_sparse_attn_func
+from xattention_backend import xattention_backend
 
 
 def xattn_estimate(
@@ -55,14 +55,7 @@ def xattn_estimate(
     attn_sum_list = []
     simple_mask_list = []
 
-    if use_triton and (
-        "100" not in torch.cuda.get_device_properties(torch.cuda.current_device()).name
-    ):
-        use_triton = False
-        if os.environ.get("XATTENTION_VERBOSE", "0") == "1":
-            print(
-                "setting use triton to false. Triton kernel not supported on this device"
-            )
+    use_triton = xattention_backend(query_states.device, use_triton) == "triton"
 
     reshaped_chunk_size = chunk_size // stride
     reshaped_block_size = block_size // stride

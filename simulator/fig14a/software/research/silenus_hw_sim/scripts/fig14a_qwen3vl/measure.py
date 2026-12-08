@@ -14,6 +14,7 @@ import torch
 import density_video as density
 from trace_io import load_module
 from video_input import write_json_atomic
+from xattention_backend import xattention_backend
 
 REPO = Path.cwd()
 SPARSE = REPO.parent
@@ -150,12 +151,20 @@ def main():
     shard.mkdir(parents=True, exist_ok=True)
     baseline_settings = read(folder / "baseline_settings.json")
     xattention_threshold = baseline_settings["XAttention"]["threshold"]
+    score_backend = (
+        xattention_backend(torch.device("cuda", torch.cuda.current_device()))
+        if args.method == "software" else None
+    )
 
     def needs_measurement(layer):
         path = shard / f"layer_{layer:02}.json"
         if not path.exists():
             return True
-        return args.method == "software" and read(path).get("xattention_threshold") != xattention_threshold
+        if args.method != "software":
+            return False
+        previous = read(path)
+        return (previous.get("xattention_threshold"), previous.get("xattention_backend")) != (
+            xattention_threshold, score_backend)
 
     pending = [layer for layer in range(args.first, args.last) if needs_measurement(layer)]
     if not pending:
@@ -185,6 +194,8 @@ def main():
             assert q.shape == k.shape == (1, 32, length, 128)
             print(f"{args.duration} {args.method} layer={layer} tokens={length}", flush=True)
             if args.method == "software":
+                if xattention_backend(q.device) != score_backend:
+                    raise RuntimeError("Video selector was moved to a different GPU architecture")
                 stats = expand_software(q, k, layer, profiles, xattention_threshold)
             else:
                 trace_dir = shard / f"trace_{layer:02}"
@@ -203,6 +214,7 @@ def main():
             )
             if args.method == "software":
                 record["xattention_threshold"] = xattention_threshold
+                record["xattention_backend"] = score_backend
             write_json_atomic(shard / f"layer_{layer:02}.json", record)
             print(f"Completed {args.duration} {args.method} layer {layer}: {stats}", flush=True)
             if layer == pending[-1]:

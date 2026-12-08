@@ -25,30 +25,9 @@ for _p in (str(SPARSE_ATTN_ROOT), str(PRISM_ROOT), str(BLOCK_SPARSE_ROOT)):
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-# Enable sm_80 Triton fast-path in third-party XAttention on NVIDIA A800 GPUs
-# (third-party xattention_fa.py checks `"100" in get_device_properties().name`,
-# inadvertently disabling sm_80 Triton kernels on A800 silicon).
-_ORIG_GET_DEV_PROPS = torch.cuda.get_device_properties
-
-
-class _A800CompatProps:
-    def __init__(self, orig):
-        self._orig = orig
-        self.name = f"{orig.name} (sm80-100-compat)" if ("A800" in orig.name and "100" not in orig.name) else orig.name
-
-    def __getattr__(self, item):
-        return getattr(self._orig, item)
-
-
-def _compat_get_device_properties(device=None):
-    orig = _ORIG_GET_DEV_PROPS(device if device is not None else torch.cuda.current_device())
-    return _A800CompatProps(orig)
-
-
-torch.cuda.get_device_properties = _compat_get_device_properties
-
 import density_wiki as base_wiki
 from trace_io import read_ruler_rows
+from xattention_backend import xattention_backend
 
 
 SIM_ROOT = SPARSE_ATTN_ROOT / "silenus_hw_sim"
@@ -175,6 +154,7 @@ def main() -> None:
             "xattention_measurement": {
                 "threshold": bspec["xattn_thresh"], "sample_id": meta["sample_id"],
                 "seq_len": sl, "token_sha256": meta["token_sha256"],
+                "backend": xattention_backend(first_device),
             },
         }
         report["buckets"][str(bucket)] = bucket_entry

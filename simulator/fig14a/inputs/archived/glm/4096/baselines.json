@@ -45,6 +45,7 @@
         }
       },
       "xattention_measurement": {
+        "backend": "triton",
         "threshold": 0.9,
         "sample_id": 1,
         "seq_len": 3840,

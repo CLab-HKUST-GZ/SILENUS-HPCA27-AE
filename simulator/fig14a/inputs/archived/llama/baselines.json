@@ -8,6 +8,7 @@
         "aligned_seq_len": 3840
       },
       "xattention_measurement": {
+        "backend": "triton",
         "threshold": 0.9,
         "sample_id": 1,
         "seq_len": 3840,
@@ -29,6 +30,7 @@
         "aligned_seq_len": 130560
       },
       "xattention_measurement": {
+        "backend": "triton",
         "threshold": 0.9,
         "sample_id": 2,
         "seq_len": 130560,

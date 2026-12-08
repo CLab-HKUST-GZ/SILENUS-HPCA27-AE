@@ -29,7 +29,7 @@ def minference_profile_counts(research, model, bucket, layers, heads, baselines)
     return kinds
 
 
-def baseline_prediction(research, model, bucket, seq_len, hardware, baselines):
+def baseline_prediction(research, model, bucket, seq_len, hardware, baselines, *, xattention_backend):
     layers = hardware["num_layers"]
     heads = hardware["num_q_heads"]
     head_dim = hardware["head_dim"]
@@ -47,8 +47,16 @@ def baseline_prediction(research, model, bucket, seq_len, hardware, baselines):
 
     stride, chunk, block = 16, 2048, 128
     chunks = (seq_len + chunk - 1) // chunk
-    # Text skips future Triton tiles. The video path uses the padded fallback.
-    score_tiles = chunks**2 if model == "qwen" else chunks * (chunks + 1) // 2
+    if xattention_backend == "triton":
+        # Causal GEMM skips future score tiles.
+        score_tiles = chunks * (chunks + 1) // 2
+        x_score_passes = 2
+    elif xattention_backend == "torch":
+        # The padded PyTorch GEMM evaluates every tile and materializes probabilities.
+        score_tiles = chunks**2
+        x_score_passes = 4
+    else:
+        raise ValueError(f"Unknown XAttention prediction backend: {xattention_backend}")
     x_scores = score_tiles * (chunk // stride)**2
     xattention_macs = total_heads * x_scores * (head_dim * stride)
 
@@ -64,9 +72,7 @@ def baseline_prediction(research, model, bucket, seq_len, hardware, baselines):
     minference_bytes = kinds["vertical_and_slash"] * vs_bytes + kinds["block_sparse"] * bs_bytes
 
     # XAttention writes the stride-16 score grid and the 128-token block scores.
-    # In the PyTorch fallback softmax also materializes a same-shape result.
     padded = chunks * chunk
-    x_score_passes = 4 if model == "qwen" else 2
     xattention_bytes = total_heads * (
         2 * 2 * padded * head_dim + 2 * x_score_passes * x_scores +
         (2 * 2 + 1) * (chunks * chunk // block)**2

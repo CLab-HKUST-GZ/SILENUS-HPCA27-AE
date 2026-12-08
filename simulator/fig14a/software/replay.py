@@ -61,13 +61,14 @@ def apply_operating_point(base, model, bucket, length, sample, token_hash):
         measured = base["baseline_settings"]["XAttention"]["threshold"]
         if measured != XT_THRESHOLD:
             raise ValueError(f"Qwen3-VL XAttention threshold was {measured}, expected {XT_THRESHOLD}")
-        return
+        bucket = "65536" if bucket == "short" else "131072"
 
     entry = base["buckets"][bucket]
     measurement = entry["xattention_measurement"]
     if (measurement["threshold"], measurement["sample_id"], measurement["seq_len"],
         measurement["token_sha256"]) != (XT_THRESHOLD, sample, length, token_hash):
         raise ValueError(f"XAttention counters do not match {model}/{bucket} or threshold {XT_THRESHOLD}")
+    return measurement["backend"]
 
 
 def replay(job, archived):
@@ -82,8 +83,8 @@ def replay(job, archived):
         target = job / "simulated" / model / bucket
         target.mkdir(parents=True, exist_ok=True)
         folder, base, token_hash = model_inputs(model, bucket, length, sample, job, archived)
-        apply_operating_point(base, model, bucket, length, sample, token_hash)
-        print(f"{group}: XAttention {XT_THRESHOLD:.2f} counters from "
+        xattention_backend = apply_operating_point(base, model, bucket, length, sample, token_hash)
+        print(f"{group}: XAttention {XT_THRESHOLD:.2f} ({xattention_backend}) counters from "
               f"{'bundled measurements' if archived else 'fresh software export'}", flush=True)
         json_write(target / "baselines.json", base)
         binary = "fig14a_qwen" if model == "qwen" else "fig14a"
@@ -98,7 +99,8 @@ def replay(job, archived):
         if measured.keys() & fixed.keys() or measured.keys() | fixed.keys() != set(FIG14_METHODS):
             raise ValueError(f"Missing measured methods: {group}")
         prediction_pct, prediction_gb = baseline_prediction(
-            ROOT / "software/research", model, bucket, length, read(folder / "hw.json"), base
+            ROOT / "software/research", model, bucket, length, read(folder / "hw.json"), base,
+            xattention_backend=xattention_backend,
         )
         prediction_pct["SILENUS"] = float(measured["SILENUS"]["silenus_prediction_pct"])
         compute_pct = {
@@ -131,6 +133,7 @@ def replay(job, archived):
                              hbm_gb=hbm, estimated_baseline_prediction_gb=pred_hbm,
                              normalized_compute=cb, normalized_hbm=hb,
                              xattention_threshold=XT_THRESHOLD if name == "XAttention" else "",
+                             xattention_backend=xattention_backend if name == "XAttention" else "",
                              source=source))
     with (job / "fig14a_results.csv").open("w", newline="") as stream:
         report = csv.DictWriter(stream, fieldnames=data[0].keys())

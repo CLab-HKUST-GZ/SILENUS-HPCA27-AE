@@ -13,7 +13,7 @@ def write(path, obj):
     stage.write_text(json.dumps(obj, indent=2) + "\n")
     stage.replace(path)
 
-def layer_rows(folder, group, source, *, xattention_threshold=None):
+def layer_rows(folder, group, source, *, xattention_threshold=None, xattention_backend=None):
     rows = [read(folder / group / f"layer_{layer:02}.json") for layer in range(LAYERS)]
     s = source["seq_len"]
     for layer, row in enumerate(rows):
@@ -21,6 +21,8 @@ def layer_rows(folder, group, source, *, xattention_threshold=None):
             layer, s, source["token_sha256"], HEADS * s * (s + 1) // 2)
         if xattention_threshold is not None and row.get("xattention_threshold") != xattention_threshold:
             raise ValueError(f"Wrong XAttention threshold in {folder / group}, layer {layer}")
+        if xattention_backend is not None and row.get("xattention_backend") != xattention_backend:
+            raise ValueError(f"Mixed XAttention backends in {folder / group}, layer {layer}")
     return [row["stats"] for row in rows]
 
 def combine_trace(folder, s):

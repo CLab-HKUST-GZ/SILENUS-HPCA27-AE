@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from xattention_backend import xattention_backend
 
 ROOT = Path(__file__).resolve().parents[2]
 PRISM = dict(LOW_FREQ_DIM="96", HIGH_FREQ_DIM="64", BLOCK_SIZE="128",
@@ -37,25 +38,6 @@ def main():
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
 
-    # Enable sm_80 Triton fast-path in third-party XAttention on NVIDIA A800 GPUs
-    _ORIG_GET_DEV_PROPS = torch.cuda.get_device_properties
-
-
-    class _A800CompatProps:
-        def __init__(self, orig):
-            self._orig = orig
-            has_big_smem = getattr(orig, "max_shared_memory_per_multiprocessor", 0) >= 131072
-            needs_tag = ("100" not in orig.name) and has_big_smem
-            self.name = f"{orig.name} (sm80-100-compat)" if needs_tag else orig.name
-
-        def __getattr__(self, item):
-            return getattr(self._orig, item)
-
-
-    if torch.cuda.is_available():
-        torch.cuda.get_device_properties = lambda dev=None: _A800CompatProps(
-            _ORIG_GET_DEV_PROPS(dev if dev is not None else torch.cuda.current_device())
-        )
     from glm4_sim_samples import load_ruler_sample
     from xattn.src.Xattention import xattn_estimate
 
@@ -130,6 +112,7 @@ def main():
         raise RuntimeError("Incomplete GLM Fig. 14(a) software baseline measurement")
     result = {
         "sample": sample, "counts": sums,
+        "xattention_backend": xattention_backend(next(model.parameters()).device, XATTN["use_triton"]),
         "density_pct": {name: 100 * v["active"] / v["causal"] for name, v in sums.items()},
         "config": {"XAttention": XATTN, "PRISM": PRISM,
                    "MInference": {"path": str(args.minference_config.resolve()), "starting_layer": -1,

@@ -4662,6 +4662,7 @@
     "131072": {
       "seq_len": 123920,
       "xattention_measurement": {
+        "backend": "torch",
         "threshold": 0.9,
         "sample_id": 4,
         "seq_len": 123920,

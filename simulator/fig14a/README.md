@@ -22,13 +22,19 @@ Both GLM sequence lengths use `cfg/glm.json`, the 128K sparse configuration.
 Qwen3-VL uses two bundled, preprocessed video inputs, with 41,686 and
 123,920 tokens. XAttention uses threshold 0.90 for all three models.
 Replay reads its packaged measurements and full records new measurements.
+Fresh measurements use the Triton score kernels on NVIDIA GPUs with compute
+capability 8.0 or newer. Each export records the selected score backend.
+The bundled Llama and GLM measurements use Triton. The bundled Qwen3-VL
+measurements use the padded PyTorch backend.
 
 BF16 computation counts formal attention and sparse-prediction MACs,
 excluding projection. SILENUS counts useful causal QK/PV pairs for formal
 attention and uses the simulator's per-head Block and V/S prediction
 counters. The MInference, XAttention and PRISM prediction estimates use
 reference score-kernel shapes, including chunk padding in XAttention
-and channel padding in PRISM.
+and channel padding in PRISM. The XAttention estimate uses the recorded
+backend. The causal Triton GEMM skips future score tiles. The padded
+PyTorch GEMM evaluates every tile and materializes the softmax output.
 
 Both run modes use the saved final performance results for SALO2-Static,
 SALO2-Dynamic, SOFA and PADE. BF16 computation is normalized to MInference,
@@ -55,8 +61,8 @@ saved PADE results. These saved rows and denominators are in
 
 Find `fig14a.pdf`, `fig14a.png` and `fig14a_results.csv` in
 `results/replay/` or `results/full/`. The CSV includes raw compute and
-traffic, normalized values, the added prediction percentage points
-relative to dense causal attention and the XAttention threshold. The
-`source` column marks the saved comparator values as
+traffic, normalized values, and the added prediction percentage points
+relative to dense causal attention. XAttention rows also report the threshold
+and score backend. The `source` column marks the saved comparator values as
 `frozen_baseline_result`. The `simulated/` directory contains per-workload
 hardware counters for the live series before normalization.

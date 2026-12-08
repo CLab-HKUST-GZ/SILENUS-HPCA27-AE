@@ -37,6 +37,7 @@ def glm(folder, bucket):
         "xattention_measurement": {
             "threshold": threshold, "sample_id": trace["sample_id"],
             "seq_len": trace["aligned_seq_len"], "token_sha256": trace["token_sha256"],
+            "backend": measured["xattention_backend"],
         },
     }}})
 
@@ -45,7 +46,9 @@ def qwen(folder):
     meta = read(folder / "input.json")
     length = meta["seq_len"]
     settings = read(folder / "baseline_settings.json")
-    sw = layer_rows(folder, "software", meta, xattention_threshold=settings["XAttention"]["threshold"])
+    threshold = settings["XAttention"]["threshold"]
+    backend = read(folder / "software/layer_00.json")["xattention_backend"]
+    sw = layer_rows(folder, "software", meta, xattention_threshold=threshold, xattention_backend=backend)
     sparse = layer_rows(folder, "silenus", meta)
     dense = 36 * 32 * length * (length + 1) // 2
     if sum(row["block_heads"] + row["vs_heads"] for row in sparse) != 36 * 32:
@@ -57,7 +60,13 @@ def qwen(folder):
     pct = {key: val * 100 / dense for key, val in active.items()}
     stats = {method + "_attn_only": pct[method] for method in ("SILENUS", "MInference", "XAttention", "PRISM")}
     write(folder / "baselines.json", {
-        "buckets": {"65536" if length <= 70000 else "131072": {"seq_len": length, "densities_pct": stats}},
+        "buckets": {"65536" if length <= 70000 else "131072": {
+            "seq_len": length, "densities_pct": stats,
+            "xattention_measurement": {
+                "threshold": threshold, "sample_id": meta["sample_id"],
+                "seq_len": length, "token_sha256": meta["token_sha256"], "backend": backend,
+            },
+        }},
         "source": meta, "active_pairs": active, "causal_pairs": dense,
         "baseline_settings": settings,
     })

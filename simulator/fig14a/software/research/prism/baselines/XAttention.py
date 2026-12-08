@@ -10,6 +10,7 @@ except ImportError:
 
 import triton
 import triton.language as tl
+from xattention_backend import xattention_backend
 
 STAT_COLLECTOR = StatCollector.from_env(method_name="xattn")
 
@@ -614,13 +615,7 @@ def xattn_estimate(
     attn_sum_list = []
     simple_mask_list = []
 
-    if use_triton and (
-        "100" not in torch.cuda.get_device_properties(torch.cuda.current_device()).name
-    ):
-        use_triton = False
-        print(
-            "setting use triton to false. Triton kernel not surpported on this device"
-        )
+    use_triton = xattention_backend(query_states.device, use_triton) == "triton"
 
     reshaped_chunk_size = chunk_size // stride
     reshaped_block_size = block_size // stride
