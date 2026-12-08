@@ -738,7 +738,7 @@
     "65536": {
       "seq_len": 41686,
       "xattention_measurement": {
-        "backend": "torch",
+        "backend": "triton",
         "threshold": 0.9,
         "sample_id": 3,
         "seq_len": 41686,
@@ -747,9 +747,12 @@
       "densities_pct": {
         "SILENUS_attn_only": 41.32579886889352,
         "MInference_attn_only": 59.25522091471101,
-        "XAttention_attn_only": 42.815188223682355,
+        "XAttention_attn_only": 42.822924345143015,
         "PRISM_attn_only": 63.934641242288656
       }
     }
+  },
+  "active_pairs": {
+    "XAttention": 428637014656
   }
 }

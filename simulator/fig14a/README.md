@@ -24,8 +24,7 @@ Qwen3-VL uses two bundled, preprocessed video inputs, with 41,686 and
 Replay reads its packaged measurements and full records new measurements.
 Fresh measurements use the Triton score kernels on NVIDIA GPUs with compute
 capability 8.0 or newer. Each export records the selected score backend.
-The bundled Llama and GLM measurements use Triton. The bundled Qwen3-VL
-measurements use the padded PyTorch backend.
+All bundled XAttention measurements use the Triton score kernels.
 
 BF16 computation counts formal attention and sparse-prediction MACs,
 excluding projection. SILENUS counts useful causal QK/PV pairs for formal
