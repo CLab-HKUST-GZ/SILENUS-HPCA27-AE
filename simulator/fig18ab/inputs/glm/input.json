@@ -9,8 +9,8 @@
   "seq_len": 131072,
   "token_sha256": "c57d2ed723bcacdf9b03c1ceb0cc3f7682afbfb6eaf77dac955f18649977263e",
   "protected_sha256": {
-    "vendor:sparse_llama.py": "6b7720b027d4e6699793627230ce093f48ee786cc6f1dfb8934b1ca0b190aadc",
-    "vendor:sparse_glm.py": "4f1a02b61b5970901c3cd4bbe78b79d31568f2b3f36e58de82707b40a52290cd",
+    "vendor:sparse_llama.py": "2fdcfda725bd0619f9e28db06f367f00e305cd154b96e2a52865bccf04fbd0ac",
+    "vendor:sparse_glm.py": "0dfd33a50d43f7b9c5b3ec75ec3d9b0b682edd2e36eaa4c0e0be12d83e3b7d6d",
     "vendor:cfg/glm.json": "4ef103b13cd2361cf32b07122881ef658073ca659bdb8b725bbd8992df51d8e3"
   },
   "sample_id": 1

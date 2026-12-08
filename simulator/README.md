@@ -152,6 +152,10 @@ transfers. Its baseline uses the matched Block output density. Figure 14(a)
 estimates software predictor traffic from the explicit tensor shapes. These
 are analytical traffic estimates before GPU caching and workspace effects.
 
+The SHA-256 manifests pin the packaged input bytes. Source hashes embedded
+in archived capture metadata record the versions used for those captures.
+The full-export inputs and source checks pin the packaged sources separately.
+
 The Block simulator uses the fixed half-array schedule in Sec. VI-D and
 enables Tail-Q-Repl, a legacy analytical tail-balancing heuristic. Tail-Q-Repl
 pairs simulated PE-group loads after fixed-half scheduling and charges Q load
