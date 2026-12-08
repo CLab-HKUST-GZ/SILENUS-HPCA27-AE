@@ -2,7 +2,7 @@
 
 
 ## Project Overview
-This document outlines the hardware design and functional verification process for the SILENUS project. The core hardware modules (PAC, MSA, and SFU) are implemented using [SpinalHDL](https://spinalhdl.github.io/SpinalDoc-RTD/master/index.html), a modern, high-level hardware description language that facilitates efficient and flexible hardware design, together with imported Verilog RTL for the exponential special function unit (SFU).
+This document outlines the hardware design and functional verification process for the SILENUS project. The core hardware modules (MSA, PAC, and SFU) are implemented using [SpinalHDL](https://spinalhdl.github.io/SpinalDoc-RTD/master/index.html), a modern, high-level hardware description language that facilitates efficient and flexible hardware design, together with imported Verilog RTL for the exponential special function unit (SFU).
 
 
 ## Directory Structure
