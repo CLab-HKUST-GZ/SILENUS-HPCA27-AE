@@ -10,7 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     CUDA_HOME=/usr/local/cuda \
     AE_ENV_DIR=/opt/silenus/env \
     AE_BUILD_MINFERENCE=1 \
-    TORCH_CUDA_ARCH_LIST="8.0;8.6;9.0;10.0;12.0" \
+    TORCH_CUDA_ARCH_LIST="8.0+PTX;8.6;8.9;9.0;10.0;12.0" \
     FLASH_ATTN_CUDA_ARCHS="80;90;100;120" \
     NVCC_THREADS=2 \
     MAX_JOBS=$MAX_JOBS \
@@ -30,7 +30,7 @@ ENV PATH=/opt/conda/bin:$PATH
 WORKDIR /build
 FROM build-tools AS build
 COPY . .
-RUN if [ -f .native-wheels/wheel.sha256 ]; then (cd .native-wheels && sha256sum -c wheel.sha256) && export AE_NATIVE_WHEELS=/build/.native-wheels; fi && AE_INDEX_MODE=prebuilt bash setup.sh conda && conda clean --all --yes
+RUN if [ -f .native-wheels/wheel.sha256 ]; then (cd .native-wheels && sha256sum -c wheel.sha256) && export AE_NATIVE_WHEELS=/build/.native-wheels; fi && AE_INDEX_MODE=source bash setup.sh conda && conda clean --all --yes
 
 FROM nvidia/cuda:12.8.1-base-ubuntu22.04
 

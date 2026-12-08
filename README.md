@@ -40,10 +40,12 @@ docker run --rm -it --gpus all --ipc=host \
 
 *(Optional: To build the image locally instead of pulling, run `docker build --platform linux/amd64 -t ghcr.io/guojy18/silenus-hpca2027:ae .`)*
 
+The Dockerfile compiles both CUDA index extensions from source for SM 8.0, 8.6, 8.9, 9.0, 10.0, and 12.0, with PTX for compute capability 8.0.
+
 **Quick sanity check & smoke test inside the container:**
 
 ```bash
-# 1. Verify Python packages, CUDA extensions, and dry-run entry points
+# 1. Verify Python packages, run both index kernels on the visible GPU, and check entry points
 bash setup.sh check
 
 # 2. Run a 1-sample accuracy smoke test on Qwen3.5 (auto-downloads ~1.6 GB checkpoint)
