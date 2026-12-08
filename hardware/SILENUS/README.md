@@ -2,17 +2,16 @@
 
 
 ## Project Overview
-This document outlines the hardware design and functional verification process for the SILENUS project. The core hardware modules (MSA, PAC, and SFU) are implemented using [SpinalHDL](https://spinalhdl.github.io/SpinalDoc-RTD/master/index.html), a modern, high-level hardware description language that facilitates efficient and flexible hardware design, together with imported Verilog RTL for the exponential special function unit (SFU).
+This document outlines the hardware design and functional verification process for the SILENUS project. The core hardware modules (PAC and MSA) are implemented using [SpinalHDL](https://spinalhdl.github.io/SpinalDoc-RTD/master/index.html), a modern, high-level hardware description language that facilitates efficient and flexible hardware design.
 
 
 ## Directory Structure
 Hardware files are organized as follows:
 
-* **SpinalHDL Source Code:** `hw/spinal/SILENUS` (`PAC/`, `MSA/`, `SFU/`, and `Config.scala`)
-* **Imported Verilog RTL (SFU BlackBox):** `hw/spinal/SILENUS/BlackBoxImport/SFU`
-* **Verification, Golden Models & Testbenches:** `hw/spinal/SILENUS/Testing`
+* **SpinalHDL Source Code:** `hw/spinal/SILENUS` (`PAC/`, `MSA/`, and `Config.scala`)
+* **Verification, Golden Model & Testbenches:** `hw/spinal/SILENUS/Testing`
 * **Generated Verilog RTL:** `hw/gen/SILENUS/` (created after running Verilog generation)
-* **Simulation Waveforms (FST):** `simWorkspace/` (created after running Verilator verification)
+* **Simulation Waveforms (VCD):** `simWorkspace/` (created after running Iverilog verification)
 
 
 ## Environment Setup
@@ -30,7 +29,7 @@ cd /workspace
 git clone https://github.com/CLab-HKUST-GZ/SILENUS-HPCA27-AE.git
 
 # Navigate to the hardware project's root directory
-cd SILENUS-HPCA27-AE/hardware/
+cd SILENUS-HPCA27-AE/hardware/SILENUS/
 ```
 
 
@@ -59,23 +58,20 @@ runMain SILENUS.MSA.MSA_QBlock_INT8_Gen
 runMain SILENUS.MSA.MSA_Row_INT8_Gen
 runMain SILENUS.MSA.MSA_SA_INT8_Gen
 
-# Generate Verilog files for SFU FP16 Exponential Unit
-runMain SILENUS.SFU.Exp.ExpTaylor3_FP16_Gen
-
 # Wait for the "[success]" message, which indicates completion
 ```
 The generated Verilog files can be found in the following output directory:
 `hw/gen/SILENUS/`.
 
 
-## Functional Verification with Verilator
+## Functional Verification with Iverilog
 
-To run the functional verification suite, you'll use the SBT environment to launch Verilator simulations.
+To run the functional verification suite, you'll use the SBT environment to launch Iverilog simulations.
 
-The testbench reports DUT (Device Under Test) results and logs a comparison against independent Scala golden reference models directly to your terminal (green `√ Correct` for matched results and red `× Incorrect` for mismatches), while saving FST waveforms under `simWorkspace/`.
+The testbench reports DUT (Device Under Test) results and logs a comparison against an independent Scala golden reference model directly to your terminal (green `√ Correct` for matched results and red `× Incorrect` for mismatches), while saving VCD waveforms under `simWorkspace/`.
 
 ### Running the Complete Test Suite
-This command executes all four verification tests (`PAC_PE_INT8`, `MSA_Row_INT8`, `MSA_SA_INT8`, and `ExpTaylor3_FP16`) in sequence.
+This command executes all three verification tests (`PAC_PE_INT8`, `MSA_Row_INT8`, and `MSA_SA_INT8`) in sequence.
 
 ```bash
 # Make sure you're still in the sbt shell
@@ -95,11 +91,10 @@ Test Module              | Checked  | Passed   | Failed   | Result
 PAC_PE_INT8              | 581      | 581      | 0        | PASS
 MSA_Row_INT8             | 201      | 201      | 0        | PASS
 MSA_SA_INT8              | 182      | 182      | 0        | PASS
-ExpTaylor3_FP16          | 65674    | 65674    | 0        | PASS
-Total                    | 66638    | 66638    | 0        | PASS
+Total                    | 964      | 964      | 0        | PASS
 ```
 
-All four modules must pass for the command to exit successfully. Recorded module failures or nonfatal simulation errors allow the later modules to run; the final summary identifies unsuccessful or empty modules and exits with a nonzero status.
+All three modules must pass for the command to exit successfully. Recorded module failures or nonfatal simulation errors allow the later modules to run; the final summary identifies unsuccessful or empty modules and exits with a nonzero status.
 
 ### Running the Individual Test Suite
 The `OverallFunctionalTest` suite is composed of several independent test modules below.
@@ -125,11 +120,6 @@ runMain SILENUS.Testing.TestCase.Test_MSA_Row_INT8
 # Verifies continuous streaming dot products, overlapping outputs, KSelect alignment,
 # and overlapped Q bank updates under two configurations (PECount = 1 and PECount = 2).
 runMain SILENUS.Testing.TestCase.Test_MSA_SA_INT8
-
-# 4. Test for SFU FP16 Exponential Unit (Q22 Taylor3)
-# Verifies directed/special/boundary cases, pipeline/reset protocol, common inputs (0 to -16),
-# and an exhaustive bit-exact sweep across all 65,536 FP16 encodings.
-runMain SILENUS.Testing.TestCase.Test_ExpTaylor3_FP16
 
 # Tests are finished. To exit the sbt shell, type
 exit

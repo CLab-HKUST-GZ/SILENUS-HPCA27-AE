@@ -60,7 +60,7 @@ final class TestReport(val name: String) {
 }
 
 
-// Test Utils: UniCore-style presentation shared by the four functional tests.
+// Test Utils: UniCore-style presentation shared by the three functional tests.
 object TU {
   val LineWidth = 120
 

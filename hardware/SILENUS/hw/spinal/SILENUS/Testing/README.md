@@ -1,27 +1,25 @@
 # SILENUS Functional Verification Guide
 
-This document summarizes the scope, golden reference models, and verification targets of SILENUS's four hardware functional test suites. For Docker environment setup and SBT launch instructions, see the [project README](../../../../README.md#environment-setup).
+This document summarizes the scope, golden reference model, and verification targets of SILENUS's three hardware functional test suites. For Docker environment setup and SBT launch instructions, see the [project README](../../../../README.md#environment-setup).
 
 ## Overview
 
-`OverallFunctionalTest` compiles the SpinalHDL/Verilog sources and runs all four Verilator test suites sequentially. Every check compares DUT outputs against independent Scala golden models, prints green `√ Correct` / red `× Incorrect` results in the terminal, and exits with a nonzero status if any module fails, errors, or executes zero checks.
+`OverallFunctionalTest` compiles the SpinalHDL sources and runs all three Iverilog test suites sequentially. Every check compares DUT outputs against an independent Scala golden model, prints green `√ Correct` / red `× Incorrect` results in the terminal, and exits with a nonzero status if any module fails, errors, or executes zero checks.
 
-| Test Module | DUT | Core Verification Scope | Checks | Waveform (FST) |
+| Test Module | DUT | Core Verification Scope | Checks | Waveform (VCD) |
 | --- | --- | --- | ---: | --- |
-| `Test_PAC_PE_INT8` | `PAC/PE_INT8` | All 6 PAC PE modes (accumulation, max/index, Top-K, MAC, block mean) | 581 | `simWorkspace/PE_INT8/test/wave.fst` |
-| `Test_MSA_Row_INT8` | `MSA/MSA_Row_INT8` | Q double buffering, streaming MACs, K0/K1 two-stream bypass routing | 201 | `simWorkspace/MSA_Row_INT8/test/wave.fst` |
-| `Test_MSA_SA_INT8` | `MSA/MSA_SA_INT8` | 2D systolic streaming dot products, `KSelect` alignment, overlapped Q loading | 182 | `simWorkspace/MSA_SA_INT8_PE{1,2}/test/wave.fst` |
-| `Test_ExpTaylor3_FP16` | `SFU/Exp/ExpTaylor3_FP16` | Q22 Taylor3 FP16 `exp(x)` accuracy, special cases, reset/bubble protocol, full 16-bit sweep | 65,674 | `simWorkspace/ExpTaylor3_FP16/test/wave.fst` |
-| **Total** | | | **66,638** | |
+| `Test_PAC_PE_INT8` | `PAC/PE_INT8` | All 6 PAC PE modes (accumulation, max/index, Top-K, MAC, block mean) | 581 | `simWorkspace/PE_INT8/test/wave.vcd` |
+| `Test_MSA_Row_INT8` | `MSA/MSA_Row_INT8` | Q double buffering, streaming MACs, K0/K1 two-stream bypass routing | 201 | `simWorkspace/MSA_Row_INT8/test/wave.vcd` |
+| `Test_MSA_SA_INT8` | `MSA/MSA_SA_INT8` | 2D systolic streaming dot products, `KSelect` alignment, overlapped Q loading | 182 | `simWorkspace/MSA_SA_INT8_PE{1,2}/test/wave.vcd` |
+| **Total** | | | **964** | |
 
 > Note: Each check record may validate multiple signals or an entire output vector simultaneously (e.g., all PE lanes and K exits in one cycle).
 
-## Test Infrastructure & Golden Models
+## Test Infrastructure & Golden Model
 
-* `OverallFunctionalTest.scala`: Top-level runner executing all four suites in order and reporting the combined summary.
+* `OverallFunctionalTest.scala`: Top-level runner executing all three suites in order and reporting the combined summary.
 * `TestCase/TestUtils.scala`: Shared terminal comparison tables, per-module `PASS` / `FAIL` / `ERROR` / `EMPTY` tracking, and failure diagnostics.
 * `GoldenModels/INT8Golden.scala`: `BigInt`-based signed INT8/INT32 reference arithmetic (wrapping MAC, dot product, and signed arithmetic-shift mean `>> 4`).
-* `GoldenModels/ExpFP16Golden.scala`: Pure software reference of the Q24 range-reduction and Q22 third-order Estrin polynomial `exp(x)` datapath with round-to-nearest-even FP16 encoding.
 
 ## Module Verification Details
 
@@ -51,14 +49,5 @@ Verifies the 2D Block-Bypass Main Systolic Array under two configurations—**4 
 * **Continuous Streaming Dot Products:** Multi-cycle streaming K vectors producing fully overlapped 4-row dot products across all output lanes, compared against `INT8Golden.dot` with zero-output verification on idle lanes/drain cycles.
 * **Two-Stream Split Alignment:** Verifies that `KSelectTop` propagates down the rows via per-row pipeline registers in lockstep with the `K0`/`K1` wave fronts so `K1` seamlessly takes over from `QB2` onward.
 * **Overlapped Q-Bank Switching:** Systolic top-to-bottom Q loading into the inactive bank (Bank1 loaded during Bank0 computation, then Bank0 reloaded during Bank1 computation) without disturbing active outputs.
-
-### 4. `Test_ExpTaylor3_FP16` (65,674 checks)
-Run inside SBT: `runMain SILENUS.Testing.TestCase.Test_ExpTaylor3_FP16`
-
-Verifies the 3-stage, II=1 FP16 exponential unit (`FRAC_W = 22`) for **bit-exact** agreement on both `OutValid` and all 16 bits of `Y_FP16` against `ExpFP16Golden`:
-* **Directed & Boundary Inputs:** Representative negative values (`-0.001` to `-17.328125`) and format/range boundaries (min/max subnormals, normal/subnormal transition, near `-ln(2)`, and around the zero underflow cutoff).
-* **Special-Value Domain Rules:** `±0 -> 0x3c00 (1.0)`, `-∞` and inputs at/below the underflow cutoff `-> 0x0000`, and positive nonzero values / NaNs `-> 0x7e00` (canonical quiet NaN).
-* **Pipeline & Reset Protocol:** Back-to-back traffic, bubbles with changing invalid input data verifying `Y_FP16` hold, asynchronous reset deassertion/assertion, and in-flight pipeline flush followed by clean restart.
-* **Common Range & Exhaustive Sweep:** 65 consecutive inputs from `0` to `-16` (step `-0.25`), followed by an exhaustive continuous sweep across all **65,536** possible 16-bit FP16 encodings (`0x0000`–`0xffff`).
 
 > Note: Legacy `_Sim` entry points (`SILENUS.PAC.PE_INT8_Sim`, `SILENUS.MSA.MSA_{PE,QBlock,Row,SA}_INT8_Sim`) remain available and delegate directly to the corresponding suites above.
