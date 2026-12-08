@@ -133,4 +133,4 @@ and use `TRITON_CACHE_DIR` when supplied by the caller.
 | `run.sh`, `setup.sh` | Top-level simulator launcher and environment/extension installer (`cpu`, `index`, `gpu`, `check`). |
 | `requirements/` | Pinned pip dependencies for CPU plotting (`cpu.txt`), primary GPU export (`gpu.txt`), and Qwen3.5 (`qwen35.txt`). |
 | `native/` | CUDA index compiler source (`index/convert_indexes.cu`), build script, and optional precompiled binaries. |
-| `fig14a/`, `fig14b_17_table2/`, `fig18ab/` | Self-contained experiment bundles (`hardware/` C++17 sources, `software/` exporters & PDF plotters, `inputs/`, and `README.md`). |
+| `fig14a/`, `fig14b_17_table2/`, `fig18ab/` | Self-contained experiment bundles (`hardware/` C++17 sources, `software/` exporters & PDF plotters, and `inputs/`). |
