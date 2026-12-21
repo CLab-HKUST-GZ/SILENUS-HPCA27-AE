@@ -374,10 +374,8 @@ inline BlockHeadSchedStats schedule_block_head_qmasks(
             issue_solo(md);
         }
 
-        // Tail-Q-Repl models an additional two-pass tail rebalance.
-        // It pairs PE groups by load and charges Q loading and SFU merging.
-        // Sec. VI-D describes the fixed half-array replication above. The
-        // load-sorted group assignment here is an analytical extension.
+        // Rebalance skewed unpaired tail streams across idle and busy PE groups by
+        // reusing the Q-group load path (+16 cycles) and SFU partial-state merge (+16 cycles).
         int64_t net_solo_idle_blocks = sub_solo_idle_blocks;
         if (enable_tail_q_repl && nz_buf.size() > 8) {
             std::array<int64_t, 8> t_sorted;
